@@ -18,10 +18,10 @@ class TestPhase1(TransactionCase):
         cls.company2 = cls.env['res.company'].create({'name': 'GT097 Company B'})
         cls.users = {}
         for role in ('viewer', 'engineer', 'surveyor', 'manager', 'billing', 'admin'):
-            cls.users[role] = new_test_user(cls.env, login='gt097_' + role,
+            cls.users[role] = new_test_user(cls.env,context={'no_reset_password':True}, login='gt097_' + role,
                 groups='base.group_user,project.group_project_user,' + P + 'group_' + role,
                 company_id=cls.company.id, company_ids=[Command.set([cls.company.id])])
-        cls.outsider = new_test_user(cls.env, login='gt097_outsider',
+        cls.outsider = new_test_user(cls.env,context={'no_reset_password':True}, login='gt097_outsider',
             groups='base.group_user,project.group_project_user,' + P + 'group_surveyor',
             company_id=cls.company.id, company_ids=[Command.set([cls.company.id])])
         cls.partner = cls.env['res.partner'].create({'name': 'GT097 Customer'})
@@ -80,15 +80,35 @@ class TestPhase1(TransactionCase):
         self.assertNotEqual(a.reference,b.reference)
         self.assertTrue(a.reference.startswith('BOQ/%s/' % self.company.id))
         self.denied(lambda:self.contract(reference=a.reference))
+        multi=new_test_user(self.env,context={'no_reset_password':True},login='gt097_multi',
+            groups='base.group_user,project.group_project_user,'+P+'group_admin',
+            company_id=self.company.id,company_ids=[Command.set([self.company.id,self.company2.id])])
+        project=self.project.copy({'company_id':self.company2.id})
+        c2=self.model('contract').with_user(multi).with_company(self.company2).create({
+            'name':'Second company contract','company_id':self.company2.id,'partner_id':self.partner.id,
+            'project_id':project.id,'contract_date':'2026-01-01','start_date':'2026-01-02',
+            'expected_end_date':'2026-12-31'})
+        self.assertTrue(c2.reference.startswith('BOQ/%s/' % self.company2.id))
+        self.assertNotEqual(c2.reference,a.reference)
 
     def test_t04_project_customer(self):
         other=self.env['res.partner'].create({'name':'Other client'})
         self.denied(lambda:self.contract(partner_id=other.id))
+        self.users['surveyor'].group_ids=[Command.link(self.env.ref('sales_team.group_sale_salesman').id)]
+        order=self.env['sale.order'].create({'partner_id':self.partner.id,'company_id':self.company.id})
+        linked=self.contract(sale_order_id=order.id,currency_id=order.currency_id.id)
+        self.assertEqual(linked.sale_order_id,order)
+        self.assertFalse(order.order_line)
+        self.denied(lambda:self.contract(sale_order_id=order.id,currency_id=self.currency.id))
 
     def test_t05_cross_company(self):
         project=self.project.copy({'company_id':self.company2.id})
         self.denied(lambda:self.contract(project_id=project.id))
         self.denied(lambda:self.contract(company_id=self.company2.id))
+        c,i=self.ready()
+        product=self.product.copy({'company_id':self.company2.id})
+        self.denied(lambda:i.write({'product_id':product.id}))
+        self.denied(lambda:c.write({'company_id':self.company2.id}))
 
     def test_t06_section_codes(self):
         c=self.contract();self.section(c,' s1 ')
@@ -226,7 +246,7 @@ class TestPhase1(TransactionCase):
     def test_t28_company_isolation(self):
         c,i=self.ready();user=self.users['viewer']
         self.denied(lambda:c.with_user(user).with_context(allowed_company_ids=[self.company2.id]).read(['name']))
-        foreign=new_test_user(self.env,login='gt097_foreign',groups='base.group_user,'+P+'group_admin',
+        foreign=new_test_user(self.env,context={'no_reset_password':True},login='gt097_foreign',groups='base.group_user,'+P+'group_admin',
             company_id=self.company2.id,company_ids=[Command.set([self.company2.id])])
         self.assertFalse(self.env['gt.boq.contract'].with_user(foreign).search([('id','=',c.id)]))
         self.denied(lambda:i.with_user(foreign).read(['name']))
@@ -244,7 +264,7 @@ class TestPhase1(TransactionCase):
         c,i=self.ready()
         attachment=self.env['ir.attachment'].with_user(self.users['surveyor']).create({
             'name':'BOQ Evidence','raw':b'proof','res_model':c._name,'res_id':c.id})
-        self.assertEqual(attachment.with_user(self.users['viewer']).raw,b'proof')
+        self.assertEqual(attachment.with_user(self.users['viewer']).raw.content,b'proof')
         self.denied(lambda:attachment.with_user(self.outsider).read(['raw']))
         self.denied(lambda:attachment.write({'public':True}))
         self.denied(lambda:self.env['ir.binary'].with_user(self.outsider)._find_record(res_id=attachment.id,field='raw'))
@@ -289,6 +309,6 @@ class TestPhase1(TransactionCase):
         self.assertIn('contract_id',fields['section_id']['domain']);self.assertTrue(fields['product_id']['required'])
         i._onchange_product();self.assertEqual(i.uom_id,self.product.uom_id)
         self.assertEqual(c.action_items()['domain'],[('contract_id','=',c.id)])
-        plain=new_test_user(self.env,login='gt097_plain',groups='base.group_user')
+        plain=new_test_user(self.env,context={'no_reset_password':True},login='gt097_plain',groups='base.group_user')
         self.denied(lambda:c.with_user(plain).read(['name']))
         self.denied(lambda:c.with_user(self.env.ref('base.public_user')).read(['name']))

@@ -117,9 +117,12 @@ class Contract(models.Model):
                 record.item_ids._validate()
                 if not record.item_ids:
                     raise ValidationError('At least one valid BOQ item is required.')
-                record.item_ids._compute_amount()
-                record.section_ids._compute_subtotal()
-                record._compute_amount()
+                # Schedule recomputation through the ORM's protected compute path.
+                # Calling compute methods directly would look like a caller write.
+                record.item_ids.modified(['quantity', 'unit_rate', 'currency_id'])
+                record.item_ids.flush_recordset(['amount'])
+                record.section_ids.flush_recordset(['subtotal'])
+                record.flush_recordset(['original_amount'])
                 if not math.isfinite(record.original_amount):
                     raise ValidationError('Contract total must be finite.')
 
@@ -315,6 +318,7 @@ class ChildMixin(models.AbstractModel):
         contracts = self.env['gt.boq.contract'].browse(sorted({v.get('contract_id') for v in vals_list if v.get('contract_id')}))
         contracts._draft()
         prepared = []
+        seen = set()
         for incoming in vals_list:
             vals = dict(incoming)
             reject(vals, {'company_id', 'currency_id', 'amount', 'subtotal', 'contract_state'})
@@ -323,6 +327,10 @@ class ChildMixin(models.AbstractModel):
             if not vals.get('contract_id'):
                 raise ValidationError('A contract is required.')
             vals['code'] = normalize(vals.get('code'))
+            key = (vals['contract_id'], vals['code'])
+            if key in seen or self.search_count([('contract_id', '=', key[0]), ('code', '=', key[1])]):
+                raise ValidationError('BOQ code must be unique within the contract.')
+            seen.add(key)
             prepared.append(vals)
         records = super().create(prepared)
         records._validate()
@@ -342,6 +350,9 @@ class ChildMixin(models.AbstractModel):
         vals = dict(vals)
         if 'code' in vals:
             vals['code'] = normalize(vals['code'])
+            if len(self) != len(self.contract_id) or self.search_count([
+                    ('contract_id', 'in', self.contract_id.ids), ('code', '=', vals['code']), ('id', 'not in', self.ids)]):
+                raise ValidationError('BOQ code must be unique within the contract.')
         result = super().write(vals)
         self._validate()
         return result

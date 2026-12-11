@@ -22,7 +22,7 @@ class TestIndependentTransactions(TransactionCase):
         with self.independent_cursor() as cr:
             env=api.Environment(cr,SUPERUSER_ID,{})
             token=uuid.uuid4().hex[:10]
-            user=new_test_user(env,login='gt097_race_'+token,
+            user=new_test_user(env,context={'no_reset_password':True},login='gt097_race_'+token,
                 groups='base.group_user,project.group_project_user,gt_construction_boq_changes.group_admin',
                 company_id=env.company.id,company_ids=[Command.set([env.company.id])])
             partner=env['res.partner'].create({'name':'Race customer '+token})
