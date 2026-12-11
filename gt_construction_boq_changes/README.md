@@ -54,3 +54,5 @@ fixtures to exercise independent PostgreSQL transactions. Do not run it on a
 customer database. See `.test/phase1_report.md` for executed evidence and status.
 
 Optional linked sales orders require the user's normal Sales access. BOQ roles do not grant Sales permissions.
+
+Every original section/item mutation also increments a protected parent counter. This forces a PostgreSQL serialization failure for stale transactions even when the monetary total remains zero.

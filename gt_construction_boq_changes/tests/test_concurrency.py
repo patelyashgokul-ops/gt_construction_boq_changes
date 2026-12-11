@@ -4,6 +4,7 @@ Fixtures are deliberately committed here so other PostgreSQL transactions can se
 and contend for them. Normal application operations never commit transactions.
 """
 import uuid
+import json
 from psycopg2 import errors
 from odoo import api, Command, SUPERUSER_ID, sql_db
 from odoo.exceptions import UserError
@@ -88,6 +89,8 @@ class TestIndependentTransactions(TransactionCase):
             ca.action_approve()
             self.assertEqual(ea['gt.boq.item'].browse(iid).quantity,4)
             self.assertEqual(ca.original_amount,0)
+            snapshot=ca.evidence_ids.filtered(lambda e:e.operation=='approval').snapshot
+            self.assertEqual(json.loads(snapshot)['items'][0]['quantity'],4)
             a.commit()
 
     def test_t33_reference_uniqueness(self):
