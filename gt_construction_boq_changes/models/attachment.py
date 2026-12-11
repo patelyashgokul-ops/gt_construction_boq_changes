@@ -10,7 +10,9 @@ class Attachment(models.Model):
         model = values.get('res_model')
         res_id = values.get('res_id')
         if model == 'mail.message' and res_id:
-            message = self.env['mail.message'].browse(res_id)
+            message = self.env['mail.message'].browse(res_id).exists()
+            if not message:
+                return self.env['gt.boq.contract']
             message.check_access('read')
             if message.model != 'mail.message':
                 return self._boq_target({'res_model': message.model, 'res_id': message.res_id})

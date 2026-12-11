@@ -187,7 +187,10 @@ class TestPhase1(BoqCase):
             self.denied(c.with_user(user).unlink);self.denied(c.with_user(user).action_submit)
 
     def test_t27_surveyor(self):
-        c,i=self.ready();i.quantity=5;c.name='Edited';c.action_submit()
+        c,i=self.ready();i.quantity=5;c.name='Edited'
+        c.with_user(self.users['manager']).write({'assigned_user_ids':[Command.link(self.outsider.id)]})
+        self.assertIn(self.outsider,c.assigned_user_ids)
+        c.action_submit()
         self.denied(lambda:i.write({'unit_rate':20}))
         self.denied(lambda:c.write({'assigned_user_ids':[Command.clear()]}))
         self.denied(lambda:self.model('contract','manager').create({'name':'No create'}))

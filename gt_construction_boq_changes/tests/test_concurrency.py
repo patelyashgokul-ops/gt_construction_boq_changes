@@ -65,6 +65,31 @@ class TestIndependentTransactions(TransactionCase):
             b.rollback()
             self.assertEqual(eb['gt.boq.item'].browse(iid).quantity,3)
 
+        # Zero-value edits must also update the parent row. Otherwise a stale
+        # REPEATABLE READ transaction could approve an old cached quantity even
+        # though all monetary totals stayed zero.
+        uid,cid,iid,_=self.fixture()
+        with self.independent_cursor() as setup:
+            es=api.Environment(setup,uid,{})
+            es['gt.boq.item'].browse(iid).write({'unit_rate':0})
+            setup.commit()
+        with self.independent_cursor() as a, self.independent_cursor() as b:
+            ea,eb=api.Environment(a,uid,{}),api.Environment(b,uid,{})
+            ca=ea['gt.boq.contract'].browse(cid)
+            self.assertEqual(ea['gt.boq.item'].browse(iid).quantity,1)
+            eb['gt.boq.item'].browse(iid).write({'quantity':4})
+            b.commit()
+            with mute_logger('odoo.sql_db'),self.assertRaises(errors.SerializationFailure):
+                ca.action_submit()
+            a.rollback()
+            ea.invalidate_all()
+            ca.action_submit()
+            ca.write({'approval_reference':'Zero amount','approval_notes':'Retried current data'})
+            ca.action_approve()
+            self.assertEqual(ea['gt.boq.item'].browse(iid).quantity,4)
+            self.assertEqual(ca.original_amount,0)
+            a.commit()
+
     def test_t33_reference_uniqueness(self):
         uid,cid,_,other=self.fixture()
         with self.independent_cursor() as a, self.independent_cursor() as b:

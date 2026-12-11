@@ -60,9 +60,10 @@ class Contract(models.Model):
     evidence_ids = fields.One2many('gt.boq.evidence', 'contract_id', readonly=True, copy=False)
     item_count = fields.Integer(compute='_compute_amount', store=True)
     active = fields.Boolean(default=True)
+    mutation_version = fields.Integer(default=0, readonly=True, copy=False)
 
     _reference_unique = models.Constraint('UNIQUE(company_id, reference)', 'Contract reference must be unique within the company.')
-    _technical = {'reference', 'state', 'original_amount', 'item_count', 'approved_by_id', 'approved_at', 'evidence_ids'}
+    _technical = {'mutation_version', 'reference', 'state', 'original_amount', 'item_count', 'approved_by_id', 'approved_at', 'evidence_ids'}
     _workflow_input = {'approval_reference', 'approval_notes', 'review_reason'}
 
     @api.depends('item_ids.amount')
@@ -77,9 +78,18 @@ class Contract(models.Model):
         # An earlier read in this transaction must never authorize a later mutation.
         self.invalidate_recordset()
         self.check_access('read')
+        self.section_ids.invalidate_recordset()
+        self.item_ids.invalidate_recordset()
         for record in self:
             if record.company_id not in self.env.user.company_ids:
                 raise AccessError('Company is not authorized.')
+
+    def _touch_boq(self):
+        # Called only with the parent lock held and draft mutation authorized.
+        # Updating the row is essential under PostgreSQL REPEATABLE READ: even
+        # zero-value child edits must invalidate an older approval transaction.
+        for record in self:
+            super(Contract, record).write({'mutation_version': record.mutation_version + 1})
 
     def _draft(self):
         self._lock()
@@ -148,7 +158,7 @@ class Contract(models.Model):
                     'code': 'gt.boq.contract', 'company_id': company.id,
                     'prefix': 'BOQ/%s/' % company.id, 'padding': 6})
             vals['reference'] = seq._next()
-            vals.update(state='draft', approved_by_id=False, approved_at=False)
+            vals.update(state='draft', approved_by_id=False, approved_at=False, mutation_version=0)
             vals.setdefault('assigned_user_ids', [Command.link(self.env.uid)])
             prepared.append(vals)
         records = super().create(prepared)
@@ -165,6 +175,10 @@ class Contract(models.Model):
             role(self.env, 'manager')
             if any(r.state != 'under_review' for r in self):
                 raise UserError('Review inputs may only be edited under review.')
+        elif set(vals) <= {'manager_id', 'assigned_user_ids'}:
+            role(self.env, 'manager')
+            if any(r.state != 'draft' for r in self):
+                raise UserError('Responsibility may only be changed in draft.')
         else:
             self._draft()
         if 'company_id' in vals and any(r.company_id.id != vals['company_id'] for r in self):
@@ -232,7 +246,7 @@ class Contract(models.Model):
         self.ensure_one()
         identity = lambda r: {'id': r.id, 'name': r.display_name}
         return {
-            'version': 1, 'contract_id': self.id, 'reference': self.reference, 'name': self.name,
+            'version': 1, 'original_data_version': self.mutation_version, 'contract_id': self.id, 'reference': self.reference, 'name': self.name,
             'company': identity(self.company_id), 'customer': identity(self.partner_id),
             'project': identity(self.project_id), 'sale_order': identity(self.sale_order_id) if self.sale_order_id else None,
             'currency': {**identity(self.currency_id), 'rounding': self.currency_id.rounding, 'decimal_places': self.currency_id.decimal_places},
@@ -332,6 +346,7 @@ class ChildMixin(models.AbstractModel):
                 raise ValidationError('BOQ code must be unique within the contract.')
             seen.add(key)
             prepared.append(vals)
+        contracts._touch_boq()
         records = super().create(prepared)
         records._validate()
         return records
@@ -353,6 +368,7 @@ class ChildMixin(models.AbstractModel):
             if len(self) != len(self.contract_id) or self.search_count([
                     ('contract_id', 'in', self.contract_id.ids), ('code', '=', vals['code']), ('id', 'not in', self.ids)]):
                 raise ValidationError('BOQ code must be unique within the contract.')
+        contracts._touch_boq()
         result = super().write(vals)
         self._validate()
         return result
@@ -364,6 +380,7 @@ class ChildMixin(models.AbstractModel):
         self.invalidate_recordset()
         if self.contract_id != contracts:
             raise UserError('BOQ parent changed. Retry the operation.')
+        contracts._touch_boq()
         return super().unlink()
 
     def _validate_numeric_input(self, vals):
