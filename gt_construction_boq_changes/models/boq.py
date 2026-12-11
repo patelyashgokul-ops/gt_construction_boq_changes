@@ -58,7 +58,7 @@ class Contract(models.Model):
     approval_notes = fields.Text(copy=False)
     review_reason = fields.Text(copy=False)
     evidence_ids = fields.One2many('gt.boq.evidence', 'contract_id', readonly=True, copy=False)
-    item_count = fields.Integer(compute='_compute_amount')
+    item_count = fields.Integer(compute='_compute_amount', store=True)
     active = fields.Boolean(default=True)
 
     _reference_unique = models.Constraint('UNIQUE(company_id, reference)', 'Contract reference must be unique within the company.')

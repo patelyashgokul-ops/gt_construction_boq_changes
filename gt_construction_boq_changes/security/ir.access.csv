@@ -1,0 +1,9 @@
+id,name,model_id:id,group_id:id,operation,domain
+contract_viewer,contract viewer,model_gt_boq_contract,group_viewer,r,
+contract_surveyor,contract surveyor,model_gt_boq_contract,group_surveyor,crud,
+section_viewer,section viewer,model_gt_boq_section,group_viewer,r,
+section_surveyor,section surveyor,model_gt_boq_section,group_surveyor,crud,
+item_viewer,item viewer,model_gt_boq_item,group_viewer,r,
+item_surveyor,item surveyor,model_gt_boq_item,group_surveyor,crud,
+evidence_viewer,evidence viewer,model_gt_boq_evidence,group_viewer,r,
+contract_manager,contract manager,model_gt_boq_contract,group_manager,ru,

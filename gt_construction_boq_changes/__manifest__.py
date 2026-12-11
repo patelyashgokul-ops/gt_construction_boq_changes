@@ -10,7 +10,7 @@
     'support': 'patelyash.gokul@gmail.com',
     'demo_url': 'mailto:patelyash.gokul@gmail.com?subject=Construction%20BOQ%20Changes%20-%20Schedule%20Demo',
     'depends': ['project', 'sale', 'uom', 'mail'],
-    'data': ['security/groups.xml', 'security/ir.model.access.csv',
+    'data': ['security/groups.xml', 'security/ir.access.csv',
              'security/rules.xml', 'views/boq_views.xml'],
     'application': True,
     'installable': True,
