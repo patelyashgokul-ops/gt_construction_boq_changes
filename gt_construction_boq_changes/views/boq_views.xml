@@ -1,0 +1,73 @@
+<odoo>
+  <record id="contract_list" model="ir.ui.view">
+    <field name="name">gt.boq.contract.list</field><field name="model">gt.boq.contract</field>
+    <field name="arch" type="xml"><list decoration-success="state == 'active'" decoration-muted="state == 'cancelled'">
+      <field name="reference"/><field name="name"/><field name="partner_id"/><field name="project_id"/><field name="manager_id"/><field name="contract_date"/>
+      <field name="currency_id" column_invisible="True"/><field name="original_amount" sum="Original Total"/>
+      <field name="company_id" groups="base.group_multi_company"/><field name="state" widget="badge"/>
+    </list></field>
+  </record>
+  <record id="contract_search" model="ir.ui.view">
+    <field name="name">gt.boq.contract.search</field><field name="model">gt.boq.contract</field>
+    <field name="arch" type="xml"><search><field name="reference"/><field name="name"/><field name="project_id"/><field name="partner_id"/><field name="manager_id"/><field name="company_id" groups="base.group_multi_company"/>
+      <filter name="draft" string="Draft" domain="[('state','=','draft')]"/><filter name="review" string="Under Review" domain="[('state','=','under_review')]"/><filter name="active_contract" string="Active" domain="[('state','=','active')]"/><filter name="cancelled" string="Cancelled" domain="[('state','=','cancelled')]"/>
+      <separator/><filter name="archived" string="Archived" domain="[('active','=',False)]"/>
+      <group><filter name="group_project" string="Project" context="{'group_by':'project_id'}"/><filter name="group_customer" string="Customer" context="{'group_by':'partner_id'}"/><filter name="group_manager" string="Manager" context="{'group_by':'manager_id'}"/><filter name="group_company" string="Company" context="{'group_by':'company_id'}"/><filter name="group_state" string="State" context="{'group_by':'state'}"/></group>
+    </search></field>
+  </record>
+  <record id="contract_form" model="ir.ui.view">
+    <field name="name">gt.boq.contract.form</field><field name="model">gt.boq.contract</field>
+    <field name="arch" type="xml"><form string="Construction BOQ Contract"><header>
+      <button name="action_submit" type="object" string="Submit for Review" class="oe_highlight" invisible="state != 'draft'" groups="gt_construction_boq_changes.group_surveyor"/>
+      <button name="action_return" type="object" string="Return to Draft" invisible="state != 'under_review'" groups="gt_construction_boq_changes.group_manager"/>
+      <button name="action_approve" type="object" string="Approve and Activate" class="oe_highlight" invisible="state != 'under_review'" groups="gt_construction_boq_changes.group_manager"/>
+      <button name="action_cancel" type="object" string="Cancel Contract" invisible="state not in ['draft','under_review']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
+      <field name="state" widget="statusbar" statusbar_visible="draft,under_review,active"/>
+    </header><sheet>
+      <div class="oe_button_box" name="button_box"><button name="action_items" type="object" class="oe_stat_button" icon="fa-list"><field name="item_count" widget="statinfo" string="Original BOQ Items"/></button></div>
+      <field name="active" invisible="1"/><widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+      <div class="oe_title"><label for="name"/><h1><field name="name" readonly="state != 'draft'" placeholder="Construction contract name"/></h1><h3><field name="reference"/></h3></div>
+      <group string="Contract Information"><group>
+        <field name="company_id" readonly="id" groups="base.group_multi_company"/><field name="company_id" invisible="1" groups="!base.group_multi_company"/>
+        <field name="partner_id" readonly="state != 'draft'"/><field name="project_id" readonly="state != 'draft'" domain="[('company_id','in',[False,company_id]), '|', ('partner_id','=',False), ('partner_id','child_of',partner_id)]"/>
+        <field name="sale_order_id" readonly="state != 'draft'" domain="[('company_id','=',company_id), ('partner_id','child_of',partner_id), ('currency_id','=',currency_id)]"/>
+        <field name="currency_id" readonly="state != 'draft'"/>
+      </group><group>
+        <field name="contract_date" readonly="state != 'draft'"/><field name="start_date" readonly="state != 'draft'"/><field name="expected_end_date" readonly="state != 'draft'"/>
+        <field name="manager_id" readonly="state != 'draft'" groups="gt_construction_boq_changes.group_manager"/><field name="manager_id" readonly="1" groups="!gt_construction_boq_changes.group_manager"/>
+        <field name="assigned_user_ids" widget="many2many_tags" readonly="state != 'draft'" groups="gt_construction_boq_changes.group_manager"/><field name="assigned_user_ids" widget="many2many_tags" readonly="1" groups="!gt_construction_boq_changes.group_manager"/>
+      </group></group>
+      <notebook>
+        <page string="BOQ Sections and Items" name="boq">
+          <field name="section_ids" readonly="state != 'draft'" context="{'default_contract_id': id}"><list editable="bottom"><field name="sequence" widget="handle"/><field name="code"/><field name="name"/><field name="description" optional="hide"/><field name="currency_id" column_invisible="True"/><field name="subtotal"/></list></field>
+          <field name="item_ids" readonly="state != 'draft'" context="{'default_contract_id': id}"><list editable="bottom">
+            <field name="sequence" widget="handle"/><field name="contract_id" column_invisible="True"/><field name="company_id" column_invisible="True"/>
+            <field name="code"/><field name="section_id" domain="[('contract_id','=',parent.id)]"/><field name="product_id"/><field name="name"/><field name="description" optional="hide"/><field name="uom_id"/><field name="quantity"/><field name="unit_rate"/><field name="currency_id" column_invisible="True"/><field name="amount" sum="Original Total"/>
+          </list></field>
+        </page>
+        <page string="Financial Summary" name="financial"><group><field name="original_amount" class="oe_subtotal_footer_separator"/><label for="original_amount" string="Tax-exclusive original contract amount"/></group><field name="description" readonly="state != 'draft'"/></page>
+        <page string="Approval Evidence" name="approval"><group>
+          <field name="approval_reference" readonly="state != 'under_review'" groups="gt_construction_boq_changes.group_manager"/><field name="approval_reference" readonly="1" groups="!gt_construction_boq_changes.group_manager"/>
+          <field name="approval_notes" readonly="state != 'under_review'" groups="gt_construction_boq_changes.group_manager"/><field name="approval_notes" readonly="1" groups="!gt_construction_boq_changes.group_manager"/>
+          <field name="review_reason" readonly="state != 'under_review'" groups="gt_construction_boq_changes.group_manager"/>
+          <field name="approved_by_id"/><field name="approved_at"/>
+        </group><field name="evidence_ids" readonly="1"><list create="0" edit="0" delete="0"><field name="operation"/><field name="actor_id"/><field name="occurred_at"/><field name="reason"/><field name="digest" optional="hide"/></list></field></page>
+      </notebook>
+    </sheet><chatter/></form></field>
+  </record>
+  <record id="item_list" model="ir.ui.view"><field name="name">gt.boq.item.list</field><field name="model">gt.boq.item</field><field name="arch" type="xml"><list><field name="contract_id"/><field name="section_id"/><field name="code"/><field name="name"/><field name="product_id"/><field name="uom_id"/><field name="quantity"/><field name="unit_rate"/><field name="currency_id" column_invisible="True"/><field name="amount" sum="Original Total"/><field name="company_id" groups="base.group_multi_company"/></list></field></record>
+  <record id="item_form" model="ir.ui.view"><field name="name">gt.boq.item.form</field><field name="model">gt.boq.item</field><field name="arch" type="xml"><form><sheet><group><field name="contract_id"/><field name="company_id" invisible="1"/><field name="section_id"/><field name="sequence"/><field name="code"/><field name="name"/><field name="product_id"/><field name="uom_id"/><field name="quantity"/><field name="unit_rate"/><field name="currency_id" invisible="1"/><field name="amount"/></group><field name="description"/></sheet></form></field></record>
+  <record id="item_search" model="ir.ui.view"><field name="name">gt.boq.item.search</field><field name="model">gt.boq.item</field><field name="arch" type="xml"><search><field name="code"/><field name="name"/><field name="contract_id"/><field name="section_id"/><field name="product_id"/><field name="company_id" groups="base.group_multi_company"/><group><filter name="by_contract" string="Contract" context="{'group_by':'contract_id'}"/><filter name="by_section" string="Section" context="{'group_by':'section_id'}"/><filter name="by_company" string="Company" context="{'group_by':'company_id'}"/></group></search></field></record>
+  <record id="evidence_list" model="ir.ui.view"><field name="name">gt.boq.evidence.list</field><field name="model">gt.boq.evidence</field><field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="contract_id"/><field name="operation"/><field name="actor_id"/><field name="occurred_at"/><field name="reason"/><field name="digest"/></list></field></record>
+  <record id="evidence_form" model="ir.ui.view"><field name="name">gt.boq.evidence.form</field><field name="model">gt.boq.evidence</field><field name="arch" type="xml"><form create="0" edit="0" delete="0"><sheet><group><field name="contract_id"/><field name="operation"/><field name="actor_id"/><field name="occurred_at"/><field name="reason"/><field name="digest"/></group><field name="snapshot"/></sheet></form></field></record>
+  <record id="action_contracts" model="ir.actions.act_window"><field name="name">Contracts</field><field name="res_model">gt.boq.contract</field><field name="view_mode">list,form</field><field name="help" type="html"><p class="o_view_nocontent_smiling_face">Create your first construction BOQ contract</p><p>Define sections and service items, then submit the original BOQ for review.</p></field></record>
+  <record id="action_items" model="ir.actions.act_window"><field name="name">Original BOQ Items</field><field name="res_model">gt.boq.item</field><field name="view_mode">list,form</field></record>
+  <record id="action_baselines" model="ir.actions.act_window"><field name="name">Original Baselines</field><field name="res_model">gt.boq.evidence</field><field name="view_mode">list,form</field><field name="domain">[('operation','=','approval')]</field></record>
+  <record id="action_audit" model="ir.actions.act_window"><field name="name">Audit Trail</field><field name="res_model">gt.boq.evidence</field><field name="view_mode">list,form</field></record>
+  <menuitem id="menu_boq" name="Construction BOQ" sequence="40" groups="gt_construction_boq_changes.group_viewer"/>
+  <menuitem id="menu_contracts" name="Contracts" parent="menu_boq" action="action_contracts" sequence="10"/>
+  <menuitem id="menu_items" name="BOQ Items" parent="menu_boq" action="action_items" sequence="20"/>
+  <menuitem id="menu_baselines" name="Original Baselines" parent="menu_boq" action="action_baselines" sequence="30"/>
+  <menuitem id="menu_configuration" name="Configuration" parent="menu_boq" sequence="90" groups="gt_construction_boq_changes.group_admin"/>
+  <menuitem id="menu_audit" name="Audit Trail" parent="menu_configuration" action="action_audit"/>
+</odoo>

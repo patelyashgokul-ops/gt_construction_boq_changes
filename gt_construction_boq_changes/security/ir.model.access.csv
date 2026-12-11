@@ -1,0 +1,9 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+contract_viewer,contract viewer,model_gt_boq_contract,group_viewer,1,0,0,0
+contract_surveyor,contract surveyor,model_gt_boq_contract,group_surveyor,1,1,1,1
+section_viewer,section viewer,model_gt_boq_section,group_viewer,1,0,0,0
+section_surveyor,section surveyor,model_gt_boq_section,group_surveyor,1,1,1,1
+item_viewer,item viewer,model_gt_boq_item,group_viewer,1,0,0,0
+item_surveyor,item surveyor,model_gt_boq_item,group_surveyor,1,1,1,1
+evidence_viewer,evidence viewer,model_gt_boq_evidence,group_viewer,1,0,0,0
+contract_manager,contract manager,model_gt_boq_contract,group_manager,1,1,0,0
