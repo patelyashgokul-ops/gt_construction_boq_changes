@@ -130,6 +130,7 @@ class Contract(models.Model):
         for incoming in vals_list:
             vals = dict(incoming)
             reject(vals, self._technical)
+            reject(self.env.context, {'default_' + f for f in self._technical})
             company = self.env['res.company'].browse(vals.get('company_id', self.env.company.id))
             if company not in self.env.user.company_ids or company not in self.env.companies:
                 raise AccessError('Company is not authorized.')
@@ -144,6 +145,7 @@ class Contract(models.Model):
                     'code': 'gt.boq.contract', 'company_id': company.id,
                     'prefix': 'BOQ/%s/' % company.id, 'padding': 6})
             vals['reference'] = seq._next()
+            vals.update(state='draft', approved_by_id=False, approved_at=False)
             vals.setdefault('assigned_user_ids', [Command.link(self.env.uid)])
             prepared.append(vals)
         records = super().create(prepared)
@@ -315,7 +317,9 @@ class ChildMixin(models.AbstractModel):
         prepared = []
         for incoming in vals_list:
             vals = dict(incoming)
-            reject(vals, {'company_id', 'currency_id', 'amount', 'subtotal'})
+            reject(vals, {'company_id', 'currency_id', 'amount', 'subtotal', 'contract_state'})
+            reject(self.env.context, {'default_' + f for f in ('company_id', 'currency_id', 'amount', 'subtotal', 'contract_state')})
+            self._validate_numeric_input(vals)
             if not vals.get('contract_id'):
                 raise ValidationError('A contract is required.')
             vals['code'] = normalize(vals.get('code'))
@@ -326,7 +330,8 @@ class ChildMixin(models.AbstractModel):
 
     def write(self, vals):
         self.check_access('write')
-        reject(vals, {'company_id', 'currency_id', 'amount', 'subtotal'})
+        reject(vals, {'company_id', 'currency_id', 'amount', 'subtotal', 'contract_state'})
+        self._validate_numeric_input(vals)
         contracts = self.contract_id
         contracts._draft()
         self.invalidate_recordset()
@@ -349,6 +354,16 @@ class ChildMixin(models.AbstractModel):
         if self.contract_id != contracts:
             raise UserError('BOQ parent changed. Retry the operation.')
         return super().unlink()
+
+    def _validate_numeric_input(self, vals):
+        for field in ('quantity', 'unit_rate'):
+            if field in vals:
+                try:
+                    value = float(vals[field])
+                except (ValueError, TypeError):
+                    raise ValidationError('Quantity and rate must be numbers.') from None
+                if not math.isfinite(value) or value < 0 or (field == 'quantity' and value == 0):
+                    raise ValidationError('Quantity must be positive and rate nonnegative; both must be finite.')
 
     def _validate(self):
         for record in self:
@@ -381,6 +396,7 @@ class Item(models.Model):
     _check_company_auto = True
     _order = 'sequence, id'
 
+    contract_state = fields.Selection(related='contract_id.state')
     section_id = fields.Many2one('gt.boq.section', required=True, ondelete='restrict', check_company=True,
                                  domain="[('contract_id', '=', contract_id)]")
     product_id = fields.Many2one('product.product', required=True, ondelete='restrict', check_company=True,
