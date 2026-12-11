@@ -49,3 +49,5 @@ live in `.test/` and must be excluded from release packages in Phase 6. Use isol
 databases only. The concurrency suite intentionally commits its own dedicated
 fixtures to exercise independent PostgreSQL transactions. Do not run it on a
 customer database. See `.test/phase1_report.md` for executed evidence and status.
+
+Optional linked sales orders require the user's normal Sales access. BOQ roles do not grant Sales permissions.

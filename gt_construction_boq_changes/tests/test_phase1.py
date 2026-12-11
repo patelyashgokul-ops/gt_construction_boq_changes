@@ -2,73 +2,13 @@ import hashlib
 import json
 from lxml import etree
 from odoo import Command
-from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tests import TransactionCase, tagged, new_test_user
+from odoo.tests import tagged, new_test_user
 from odoo.tools import mute_logger
-
-P = 'gt_construction_boq_changes.'
+from .common import BoqCase, P
 
 
 @tagged('post_install', '-at_install')
-class TestPhase1(TransactionCase):
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        cls.company = cls.env.company
-        cls.company2 = cls.env['res.company'].create({'name': 'GT097 Company B'})
-        cls.users = {}
-        for role in ('viewer', 'engineer', 'surveyor', 'manager', 'billing', 'admin'):
-            cls.users[role] = new_test_user(cls.env,context={'no_reset_password':True}, login='gt097_' + role,
-                groups='base.group_user,project.group_project_user,' + P + 'group_' + role,
-                company_id=cls.company.id, company_ids=[Command.set([cls.company.id])])
-        cls.outsider = new_test_user(cls.env,context={'no_reset_password':True}, login='gt097_outsider',
-            groups='base.group_user,project.group_project_user,' + P + 'group_surveyor',
-            company_id=cls.company.id, company_ids=[Command.set([cls.company.id])])
-        cls.partner = cls.env['res.partner'].create({'name': 'GT097 Customer'})
-        cls.project = cls.env['project.project'].create({'name': 'GT097 Project', 'partner_id': cls.partner.id,
-            'company_id': cls.company.id, 'privacy_visibility': 'employees'})
-        cls.unit = cls.env.ref('uom.product_uom_unit')
-        cls.hour = cls.env.ref('uom.product_uom_hour')
-        cls.product = cls.env['product.product'].create({'name': 'GT097 Construction Service', 'type': 'service',
-            'sale_ok': True, 'uom_id': cls.unit.id})
-        cls.currency = cls.env['res.currency'].create({'name': 'G97', 'symbol': 'G', 'rounding': 0.001})
-
-    def model(self, name, role='surveyor'):
-        return self.env['gt.boq.' + name].with_user(self.users[role])
-
-    def contract(self, **values):
-        vals = {'name': 'GT097 Contract', 'partner_id': self.partner.id, 'project_id': self.project.id,
-            'contract_date': '2026-01-01', 'start_date': '2026-01-02', 'expected_end_date': '2026-12-31',
-            'manager_id': self.users['manager'].id,
-            'assigned_user_ids': [Command.set([u.id for u in self.users.values()])]}
-        vals.update(values)
-        return self.model('contract').create(vals)
-
-    def section(self, contract, code='S1'):
-        return self.model('section').create({'contract_id': contract.id, 'code': code, 'name': 'Structure'})
-
-    def item(self, contract, section=None, **values):
-        section = section or self.section(contract)
-        vals = {'contract_id': contract.id, 'section_id': section.id, 'code': 'I1', 'name': 'Concrete work',
-            'product_id': self.product.id, 'uom_id': self.unit.id, 'quantity': 2, 'unit_rate': 10.125}
-        vals.update(values)
-        return self.model('item').create(vals)
-
-    def ready(self):
-        c = self.contract()
-        return c, self.item(c)
-
-    def approve(self, c):
-        c.action_submit()
-        reviewer = c.with_user(self.users['manager'])
-        reviewer.write({'approval_reference': 'Client-001', 'approval_notes': 'Original BOQ checked'})
-        reviewer.action_approve()
-        return reviewer
-
-    def denied(self, callback, errors=(AccessError, UserError, ValidationError)):
-        with self.assertRaises(errors), self.cr.savepoint():
-            callback()
-
+class TestPhase1(BoqCase):
     def test_t01_installation(self):
         self.assertEqual(self.env['ir.module.module'].search([('name','=','gt_construction_boq_changes')]).state, 'installed')
 
@@ -95,7 +35,8 @@ class TestPhase1(TransactionCase):
         other=self.env['res.partner'].create({'name':'Other client'})
         self.denied(lambda:self.contract(partner_id=other.id))
         self.users['surveyor'].group_ids=[Command.link(self.env.ref('sales_team.group_sale_salesman').id)]
-        order=self.env['sale.order'].create({'partner_id':self.partner.id,'company_id':self.company.id})
+        order=self.env['sale.order'].create({'partner_id':self.partner.id,'company_id':self.company.id,
+            'user_id':self.users['surveyor'].id})
         linked=self.contract(sale_order_id=order.id,currency_id=order.currency_id.id)
         self.assertEqual(linked.sale_order_id,order)
         self.assertFalse(order.order_line)
@@ -136,6 +77,11 @@ class TestPhase1(TransactionCase):
     def test_t10_uom_product(self):
         c,i=self.ready()
         self.denied(lambda:i.write({'uom_id':self.hour.id}))
+        for number,xmlid in enumerate(('product_uom_meter','product_uom_square_meter','product_uom_cubic_meter','product_uom_hour')):
+            uom=self.env.ref('uom.'+xmlid)
+            product=self.product.copy({'name':'GT097 '+xmlid,'uom_id':uom.id})
+            line=self.item(c,i.section_id,code='UOM'+str(number),product_id=product.id,uom_id=uom.id)
+            self.assertEqual(line.uom_id,uom)
         self.product.sale_ok=False
         self.denied(c.action_submit)
 
@@ -152,6 +98,7 @@ class TestPhase1(TransactionCase):
         c=self.contract(currency_id=self.currency.id);i=self.item(c,quantity=3,unit_rate=0.335)
         self.assertAlmostEqual(i.amount,1.005,places=3)
         self.assertEqual(c.original_amount,c.currency_id.round(3*0.335))
+        self.assert_currency_total(c)
 
     def test_t13_empty_submission(self):
         self.denied(lambda:self.contract().action_submit())
@@ -248,8 +195,8 @@ class TestPhase1(TransactionCase):
         self.denied(lambda:c.with_user(user).with_context(allowed_company_ids=[self.company2.id]).read(['name']))
         foreign=new_test_user(self.env,context={'no_reset_password':True},login='gt097_foreign',groups='base.group_user,'+P+'group_admin',
             company_id=self.company2.id,company_ids=[Command.set([self.company2.id])])
-        self.assertFalse(self.env['gt.boq.contract'].with_user(foreign).search([('id','=',c.id)]))
-        self.denied(lambda:i.with_user(foreign).read(['name']))
+        self.assert_company_isolated(c,foreign)
+        self.assert_company_isolated(i,foreign)
 
     def test_t29_assignment(self):
         c,i=self.ready()
