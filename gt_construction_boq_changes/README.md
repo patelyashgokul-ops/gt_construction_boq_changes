@@ -19,8 +19,11 @@ responsibility changes require Contract Manager. Ordinary internal users receive
 no BOQ access. Assign Project access separately as appropriate.
 
 Contract references use lazily generated per-company standard Odoo sequences.
-Only this narrow sequence operation and append-only audit creation elevate access,
-after verifying the caller and target. No context flag grants authorization.
+Sequence operations and append-only audit creation elevate access only after
+verifying the caller and target. Attachment ownership checks inspect only resource
+metadata with elevation after validating the standard ownership credential, then
+require real user access to the BOQ parent. Standard scoped binary tokens also
+require parent access and never grant public BOQ access. No context flag grants authorization.
 All business mutations lock the parent with Odoo's verified `lock_for_update()`;
 contention raises LockError for transaction retry. No application code commits.
 Audit/snapshot fields cannot be written even with administrative elevation.

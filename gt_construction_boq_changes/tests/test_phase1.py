@@ -1,5 +1,7 @@
 import hashlib
 import json
+from unittest.mock import patch
+from odoo.exceptions import ValidationError
 from lxml import etree
 from odoo import Command
 from odoo.tests import tagged, new_test_user
@@ -217,7 +219,28 @@ class TestPhase1(BoqCase):
         self.denied(lambda:self.env['ir.binary'].with_user(self.outsider)._find_record(res_id=attachment.id,field='raw'))
         found=self.env['ir.binary'].with_user(self.users['viewer'])._find_record(res_id=attachment.id,field='raw')
         self.assertEqual(found.id,attachment.id)
-        self.approve(c);self.denied(lambda:attachment.write({'raw':b'changed'}))
+        raw_token=attachment._get_raw_access_token()
+        ownership_token=attachment._get_ownership_token()
+        self.denied(lambda:self.env['ir.binary'].with_user(self.outsider)._find_record(
+            res_id=attachment.id,field='raw',access_token=raw_token))
+        self.denied(lambda:self.env['ir.binary'].with_user(self.env.ref('base.public_user'))._find_record(
+            res_id=attachment.id,field='raw',access_token=raw_token))
+        self.assertFalse(attachment.with_user(self.outsider)._has_attachments_ownership([ownership_token]))
+        self.assertTrue(attachment._has_attachments_ownership([ownership_token]))
+        standalone=self.env['ir.attachment'].with_user(self.users['surveyor']).create({
+            'name':'Public standalone fixture','raw':b'public','public':True,'access_token':'test-only-token'})
+        self.denied(lambda:standalone.write({'res_model':c._name,'res_id':c.id}))
+        self.denied(lambda:self.env['ir.attachment'].with_user(self.users['surveyor']).with_context(
+            default_res_model=c._name,default_res_id=c.id,default_public=True).create({'name':'Default bypass','raw':b'X'}))
+        message=c.message_post(body='Contract evidence',attachment_ids=attachment.ids)
+        self.denied(lambda:message.write({'model':'res.partner','res_id':self.partner.id}))
+        self.approve(c)
+        self.denied(lambda:message.write({'attachment_ids':[Command.clear()]}))
+        self.denied(lambda:self.env['mail.message'].with_user(self.users['surveyor']).create({
+            'model':c._name,'res_id':c.id,'body':'Direct attachment bypass',
+            'attachment_ids':[Command.link(standalone.id)]}))
+        self.denied(lambda:self.env['ir.attachment'].with_user(self.users['surveyor']).with_context(
+            default_res_model=c._name,default_res_id=c.id).create({'name':'Frozen default bypass','raw':b'X'}));self.denied(lambda:attachment.write({'raw':b'changed'}))
         self.denied(lambda:attachment.write({'res_model':False,'res_id':0}));self.denied(attachment.unlink)
 
     def test_t31_audit(self):
@@ -230,6 +253,17 @@ class TestPhase1(BoqCase):
         c,i=self.ready();c.action_submit();manager=c.with_user(self.users['manager']);before=len(c.evidence_ids)
         self.denied(manager.action_approve)
         self.assertEqual(c.state,'under_review');self.assertEqual(len(c.evidence_ids),before);self.assertFalse(c.approved_at)
+        manager.write({'approval_reference':'Rollback reference','approval_notes':'Rollback notes'})
+        original=type(manager)._audit
+        def fail_after_insert(records,*args,**kwargs):
+            original(records,*args,**kwargs)
+            raise ValidationError('Injected failure after baseline evidence insertion')
+        with patch.object(type(manager),'_audit',fail_after_insert):
+            self.denied(manager.action_approve)
+        c.invalidate_recordset()
+        self.assertEqual(c.state,'under_review')
+        self.assertEqual(len(c.evidence_ids),before)
+        self.assertFalse(c.approved_at)
 
     def test_t35_historical_master_data(self):
         c,i=self.ready();self.approve(c);e=c.evidence_ids.filtered(lambda e:e.operation=='approval');before=e.snapshot
