@@ -5,7 +5,7 @@ and contend for them. Normal application operations never commit transactions.
 """
 import uuid
 from psycopg2 import errors
-from odoo import api, Command, SUPERUSER_ID
+from odoo import api, Command, SUPERUSER_ID, sql_db
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged, new_test_user
 from odoo.tools import mute_logger
@@ -14,8 +14,12 @@ from odoo.exceptions import LockError
 
 @tagged('post_install', '-at_install')
 class TestIndependentTransactions(TransactionCase):
+    def independent_cursor(self):
+        # registry.cursor is patched to a shared TestCursor by TransactionCase.
+        return sql_db.db_connect(self.cr.dbname).cursor()
+
     def fixture(self):
-        with self.registry.cursor() as cr:
+        with self.independent_cursor() as cr:
             env=api.Environment(cr,SUPERUSER_ID,{})
             token=uuid.uuid4().hex[:10]
             user=new_test_user(env,login='gt097_race_'+token,
@@ -38,7 +42,9 @@ class TestIndependentTransactions(TransactionCase):
 
     def test_t32_approval_item_serialization(self):
         uid,cid,iid,_=self.fixture()
-        with self.registry.cursor() as a, self.registry.cursor() as b:
+        with self.independent_cursor() as a, self.independent_cursor() as b:
+            a.execute('SELECT pg_backend_pid()'); pid_a=a.fetchone()[0]
+            b.execute('SELECT pg_backend_pid()'); self.assertNotEqual(pid_a,b.fetchone()[0])
             ea,eb=api.Environment(a,uid,{}),api.Environment(b,uid,{})
             ca=ea['gt.boq.contract'].browse(cid)
             ib=eb['gt.boq.item'].browse(iid)
@@ -61,7 +67,7 @@ class TestIndependentTransactions(TransactionCase):
 
     def test_t33_reference_uniqueness(self):
         uid,cid,_,other=self.fixture()
-        with self.registry.cursor() as a, self.registry.cursor() as b:
+        with self.independent_cursor() as a, self.independent_cursor() as b:
             # B takes its transaction snapshot before A changes the reference.
             b.execute('SELECT reference FROM gt_boq_contract WHERE id=%s',(other,))
             a.execute('UPDATE gt_boq_contract SET reference=%s WHERE id=%s',('RACE/'+str(cid),cid))
