@@ -59,4 +59,76 @@
     <field name="operation">crud</field>
     <field name="domain">[(1, '=', 1)] if user.has_group('project.group_project_manager') else ['|', ('measurement_id', '=', False), '|', ('measurement_id.project_id.privacy_visibility', 'in', ['employees', 'portal']), ('measurement_id.project_id.allowed_internal_user_ids', 'in', [user.id])]</field>
   </record>
+  <record id="add_items_owner_rule" model="ir.access">
+    <field name="name">Measurement wizard add_items owner</field>
+    <field name="model_id" ref="model_gt_boq_add_items" />
+    <field name="operation">crud</field>
+    <field name="domain">[('create_uid', '=', user.id)]</field>
+  </record>
+  <record id="add_items_company_rule" model="ir.access">
+    <field name="name">Measurement wizard add_items company</field>
+    <field name="model_id" ref="model_gt_boq_add_items" />
+    <field name="operation">crud</field>
+    <field name="domain">[('measurement_id.company_id', 'in', company_ids), ('measurement_id.company_id', 'in', user.company_ids.ids)]</field>
+  </record>
+  <record id="add_items_assignment_rule" model="ir.access">
+    <field name="name">Measurement wizard add_items assignment</field>
+    <field name="model_id" ref="model_gt_boq_add_items" />
+    <field name="operation">crud</field>
+    <field name="domain">[(1, '=', 1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|', ('measurement_id.contract_id.manager_id', '=', user.id), ('measurement_id.contract_id.assigned_user_ids', 'in', [user.id])]</field>
+  </record>
+  <record id="add_items_project_rule" model="ir.access">
+    <field name="name">Measurement wizard add_items project</field>
+    <field name="model_id" ref="model_gt_boq_add_items" />
+    <field name="operation">crud</field>
+    <field name="domain">[(1, '=', 1)] if user.has_group('project.group_project_manager') else ['|', ('measurement_id.project_id.privacy_visibility', 'in', ['employees', 'portal']), ('measurement_id.project_id.allowed_internal_user_ids', 'in', [user.id])]</field>
+  </record>
+  <record id="add_items_line_owner_rule" model="ir.access">
+    <field name="name">Measurement wizard add_items_line owner</field>
+    <field name="model_id" ref="model_gt_boq_add_items_line" />
+    <field name="operation">crud</field>
+    <field name="domain">[('create_uid', '=', user.id)] + [('wizard_id.create_uid', '=', user.id)]</field>
+  </record>
+  <record id="add_items_line_company_rule" model="ir.access">
+    <field name="name">Measurement wizard add_items_line company</field>
+    <field name="model_id" ref="model_gt_boq_add_items_line" />
+    <field name="operation">crud</field>
+    <field name="domain">[('wizard_id.measurement_id.company_id', 'in', company_ids), ('wizard_id.measurement_id.company_id', 'in', user.company_ids.ids)]</field>
+  </record>
+  <record id="add_items_line_assignment_rule" model="ir.access">
+    <field name="name">Measurement wizard add_items_line assignment</field>
+    <field name="model_id" ref="model_gt_boq_add_items_line" />
+    <field name="operation">crud</field>
+    <field name="domain">[(1, '=', 1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|', ('wizard_id.measurement_id.contract_id.manager_id', '=', user.id), ('wizard_id.measurement_id.contract_id.assigned_user_ids', 'in', [user.id])]</field>
+  </record>
+  <record id="add_items_line_project_rule" model="ir.access">
+    <field name="name">Measurement wizard add_items_line project</field>
+    <field name="model_id" ref="model_gt_boq_add_items_line" />
+    <field name="operation">crud</field>
+    <field name="domain">[(1, '=', 1)] if user.has_group('project.group_project_manager') else ['|', ('wizard_id.measurement_id.project_id.privacy_visibility', 'in', ['employees', 'portal']), ('wizard_id.measurement_id.project_id.allowed_internal_user_ids', 'in', [user.id])]</field>
+  </record>
+  <record id="correction_wizard_owner_rule" model="ir.access">
+    <field name="name">Measurement wizard correction_wizard owner</field>
+    <field name="model_id" ref="model_gt_boq_correction_wizard" />
+    <field name="operation">crud</field>
+    <field name="domain">[('create_uid', '=', user.id)]</field>
+  </record>
+  <record id="correction_wizard_company_rule" model="ir.access">
+    <field name="name">Measurement wizard correction_wizard company</field>
+    <field name="model_id" ref="model_gt_boq_correction_wizard" />
+    <field name="operation">crud</field>
+    <field name="domain">[('measurement_id.company_id', 'in', company_ids), ('measurement_id.company_id', 'in', user.company_ids.ids)]</field>
+  </record>
+  <record id="correction_wizard_assignment_rule" model="ir.access">
+    <field name="name">Measurement wizard correction_wizard assignment</field>
+    <field name="model_id" ref="model_gt_boq_correction_wizard" />
+    <field name="operation">crud</field>
+    <field name="domain">[(1, '=', 1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|', ('measurement_id.contract_id.manager_id', '=', user.id), ('measurement_id.contract_id.assigned_user_ids', 'in', [user.id])]</field>
+  </record>
+  <record id="correction_wizard_project_rule" model="ir.access">
+    <field name="name">Measurement wizard correction_wizard project</field>
+    <field name="model_id" ref="model_gt_boq_correction_wizard" />
+    <field name="operation">crud</field>
+    <field name="domain">[(1, '=', 1)] if user.has_group('project.group_project_manager') else ['|', ('measurement_id.project_id.privacy_visibility', 'in', ['employees', 'portal']), ('measurement_id.project_id.allowed_internal_user_ids', 'in', [user.id])]</field>
+  </record>
 </odoo>
