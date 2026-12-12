@@ -8,7 +8,6 @@
     'price': 199.0,
     'currency': 'USD',
     'support': 'patelyash.gokul@gmail.com',
-    'demo_url': 'mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo%20-%20Construction%20BOQ%20Changes',
     'depends': ['project', 'sale', 'uom', 'mail', 'portal', 'account'],
     'data': ['security/groups.xml', 'security/ir.access.csv',
              'security/rules.xml', 'security/measurement_rules.xml',
