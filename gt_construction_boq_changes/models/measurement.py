@@ -116,7 +116,9 @@ class Measurement(models.Model):
     _review = {'review_notes', 'approval_reference', 'return_reason', 'rejection_reason', 'excess_acknowledged'}
 
     def _lock(self):
+        role(self.env, 'engineer', 'surveyor', 'manager')
         self.check_access('read')
+        self.check_access('write')
         contracts = self.contract_id
         contracts._lock()
         contracts.project_id.check_access('read')
@@ -126,7 +128,10 @@ class Measurement(models.Model):
         self.line_ids.invalidate_recordset()
         # Touch the shared row even for child-only mutations. REPEATABLE READ
         # transactions must fail/retry instead of reading a stale ledger snapshot.
-        contracts._touch_boq()
+        # Site Engineers intentionally have no contract-write ACL. After real
+        # measurement/parent authorization, elevate ONLY the protected version
+        # counter update needed for PostgreSQL serialization (no business data).
+        contracts.sudo()._touch_boq()
         return contracts
 
     def _draft(self):
@@ -192,7 +197,7 @@ class Measurement(models.Model):
             vals.update(reference=seq._next(), prepared_by_id=self.env.uid, state='draft')
             vals['external_reference'] = normalize(vals.get('external_reference')) or False
             prepared.append(vals)
-        contracts._touch_boq()
+        contracts.sudo()._touch_boq()
         records = super().create(prepared)
         records._validate()
         records.check_access('read')
