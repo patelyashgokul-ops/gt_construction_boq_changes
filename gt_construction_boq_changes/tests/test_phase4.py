@@ -5,7 +5,7 @@ from odoo import Command, api
 from odoo.exceptions import LockError, UserError
 from odoo.tests import tagged, Form
 from .test_phase3 import VariationCase
-from . import test_measurement_concurrency, test_phase3
+from . import test_concurrency, test_measurement_concurrency, test_phase3
 from .common import P
 
 _logger = logging.getLogger(__name__)
@@ -331,8 +331,10 @@ class TestFinance(VariationCase):
         self.c.with_user(self.users['manager']).action_dedicate()
         self.denied(dedicated._create_invoices)
         self.denied(dedicated.order_line._prepare_invoice_line)
-        self.bill((l,5))
+        controlled=self.bill((l,5))
         ordinary=order()
+        self.denied(lambda:ordinary.order_line.write({
+            'invoice_lines':[Command.link(controlled.invoice_line_ids.id)]}))
         inv=ordinary._create_invoices()
         self.assertFalse(inv.boq_contract_id)
         self.denied(lambda:inv.invoice_line_ids.write({'sale_line_ids':[Command.link(dedicated.order_line.id)]}))
@@ -475,6 +477,39 @@ class TestFinance(VariationCase):
 class TestFinanceConcurrency(test_measurement_concurrency.TransactionCase):
     independent_cursor = test_measurement_concurrency.TestMeasurementConcurrency.independent_cursor
     environments = test_measurement_concurrency.TestMeasurementConcurrency.environments
+
+    def test_dedication_race(self):
+        uid,cid,iid,_=test_concurrency.TestIndependentTransactions.fixture(self)
+        with self.independent_cursor() as cr:
+            env=api.Environment(cr,uid,{})
+            setup_chart(env(su=True))
+            env.user.sudo().write({'group_ids':[Command.link(env.ref('sales_team.group_sale_manager').id),
+                                               Command.link(env.ref('account.group_account_invoice').id)]})
+            c=env['gt.boq.contract'].browse(cid)
+            product=env['gt.boq.item'].browse(iid).product_id
+            product.sudo().invoice_policy='order'
+            sale=env['sale.order'].create(dict(partner_id=c.partner_id.id,order_line=[Command.create(
+                dict(product_id=product.id,product_uom_qty=1,price_unit=10))]))
+            sale.action_confirm()
+            oid=sale.id
+            c.sale_order_id=oid
+            c.action_submit()
+            c.write(dict(approval_reference='Dedicated',approval_notes='Exclusive contract order'))
+            c.action_approve()
+            cr.commit()
+        with self.independent_cursor() as a,self.independent_cursor() as b:
+            ea,eb=self.environments(a,b,uid)
+            order=eb['sale.order'].browse(oid)
+            ea['gt.boq.contract'].browse(cid).action_dedicate()
+            with self.assertRaises(LockError):
+                order._create_invoices()
+            b.rollback()
+            a.commit()
+            eb.invalidate_all()
+            with self.assertRaises(UserError):
+                order._create_invoices()
+            self.assertFalse(order.invoice_ids)
+            b.rollback()
 
     def test_financial_transactions(self):
         uid,cid,_,mid,_=test_measurement_concurrency.TestMeasurementConcurrency.fixture(self)
