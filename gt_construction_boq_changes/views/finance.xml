@@ -35,9 +35,12 @@
               <field name="currency_id" column_invisible="True"/>
               <field name="segment_id" readonly="1" force_save="1" column_invisible="parent.operation == 'certify'"/>
               <field name="source_id" readonly="1" force_save="1" column_invisible="parent.operation != 'credit'"/>
-              <field name="work_item_id"/><field name="measurement_id"/><field name="variation_id" optional="show"/>
+              <field name="work_item_id"/>
+              <field name="measurement_id"/>
+              <field name="variation_id" optional="show"/>
               <field name="carried_forward" column_invisible="parent.operation != 'certify'"/>
-              <field name="uom_id"/><field name="rate"/>
+              <field name="uom_id"/>
+              <field name="rate"/>
               <field name="allocated" column_invisible="parent.operation != 'certify'"/>
               <field name="certified" column_invisible="parent.operation != 'certify'"/>
               <field name="segment_qty" column_invisible="parent.operation != 'invoice'"/>
@@ -47,13 +50,17 @@
               <field name="posted_credit" column_invisible="parent.operation != 'credit'"/>
               <field name="pending_credit" column_invisible="parent.operation != 'credit'"/>
               <field name="refundable_amount" column_invisible="parent.operation != 'credit'"/>
-              <field name="available"/><field name="quantity" string="Requested"/><field name="estimate"/>
+              <field name="available"/>
+              <field name="quantity" string="Requested"/>
+              <field name="estimate"/>
             </list>
           </field>
           <button name="action_preview" string="Preview taxes and total" type="object" invisible="operation == 'certify'"/>
           <field name="preview" nolabel="1" invisible="not preview"/>
         </group>
-        <group><field name="confirmed" string="I confirm this operation and the requested quantities"/></group>
+        <group>
+          <field name="confirmed" string="I confirm this operation and the requested quantities"/>
+        </group>
         <footer>
           <button name="action_confirm" string="Confirm" type="object" class="btn-primary"/>
           <button special="cancel" string="Close"/>
@@ -61,130 +68,634 @@
       </form>
     </field>
   </record>
-<record id="fin_certify" model="ir.actions.act_window"><field name="name">Create Progress Certificate</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'certify'}</field><field name="target">new</field></record>
-<record id="fin_approved" model="ir.actions.act_window"><field name="name">Approve</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'approved'}</field><field name="target">new</field></record>
-<record id="fin_rejected" model="ir.actions.act_window"><field name="name">Reject</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'rejected'}</field><field name="target">new</field></record>
-<record id="fin_draft" model="ir.actions.act_window"><field name="name">Return</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'draft'}</field><field name="target">new</field></record>
-<record id="fin_invoice" model="ir.actions.act_window"><field name="name">Generate Customer Invoice</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'invoice'}</field><field name="target">new</field></record>
-<record id="fin_credit" model="ir.actions.act_window"><field name="name">Create BOQ Credit Note</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'credit'}</field><field name="target">new</field></record>
-<record id="fin_resolve" model="ir.actions.act_window"><field name="name">Release after review</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'resolve'}</field><field name="target">new</field></record>
-<record id="fin_reverse" model="ir.actions.act_window"><field name="name">Reverse Certification Line</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'reverse'}</field><field name="target">new</field></record>
-<record id="fin_release" model="ir.actions.act_window"><field name="name">Release for Rebilling</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'release'}</field><field name="target">new</field></record>
-<record id="fin_review" model="ir.actions.act_window"><field name="name">Certification Review</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'review'}</field><field name="target">new</field></record>
-<record id="fin_dispute" model="ir.actions.act_window"><field name="name">Dispute Hold</field><field name="res_model">gt.boq.finance.wizard</field><field name="view_mode">form</field><field name="domain">[]</field><field name="context">{'default_operation':'dispute'}</field><field name="target">new</field></record>
-<record id="p4_cert_list" model="ir.ui.view">
-<field name="name">p4_cert_list</field><field name="model">gt.boq.certificate</field>
-<field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="name"/><field name="contract_id"/><field name="partner_id"/><field name="certificate_date"/><field name="period_start"/><field name="period_end"/><field name="prepared_by_id"/><field name="currency_id" column_invisible="1"/><field name="amount"/><field name="state"/></list></field>
-</record>
-<record id="p4_cert_search" model="ir.ui.view">
-<field name="name">p4_cert_search</field><field name="model">gt.boq.certificate</field>
-<field name="arch" type="xml"><search><field name="name"/><field name="contract_id"/><field name="partner_id"/><field name="project_id"/><field name="prepared_by_id"/><field name="external_reference"/><filter name="period" date="certificate_date" string="Certificate date"/></search></field>
-</record>
-<record id="p4_cert_form" model="ir.ui.view">
-<field name="name">p4_cert_form</field><field name="model">gt.boq.certificate</field>
-<field name="arch" type="xml"><form create="0" edit="0" delete="0">
-<header>
-<button name="action_submit" type="object" string="Submit" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager" invisible="state != 'draft'" class="btn-primary"/>
-<button name="%(fin_approved)d" type="action" string="Approve" context="{'default_operation':'approved','default_contract_id':contract_id,'default_certificate_id':id}" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_manager"/>
-<button name="%(fin_draft)d" type="action" string="Return" context="{'default_operation':'draft','default_contract_id':contract_id,'default_certificate_id':id}" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_manager"/>
-<button name="%(fin_rejected)d" type="action" string="Reject" context="{'default_operation':'rejected','default_contract_id':contract_id,'default_certificate_id':id}" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_manager"/>
-
-<button name="action_cancel" type="object" string="Cancel" invisible="state not in ['submitted','draft']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
-<button name="%(fin_invoice)d" type="action" string="Generate Customer Invoice" context="{'default_operation':'invoice','default_contract_id':contract_id,'default_certificate_id':id}" invisible="state != 'approved' or reversal" groups="gt_construction_boq_changes.group_billing"/>
-
-<field name="state" widget="statusbar" statusbar_visible="draft,submitted,approved"/>
-</header>
-<sheet><h1><field name="name"/></h1><group>
-<group string="Contract Information"><field name="contract_id"/><field name="project_id"/><field name="partner_id"/><field name="company_id"/><field name="currency_id" invisible="1"/><field name="revision_id"/></group>
-<group string="Certification Period"><field name="external_reference"/><field name="certificate_date"/><field name="period_start"/><field name="period_end"/><field name="reversal"/><field name="prepared_by_id"/></group></group>
-<notebook><page string="Certified Work"><field name="line_ids"><list create="0" edit="0" delete="0"><field name="work_item_id"/><field name="measurement_id"/><field name="variation_id"/><field name="uom_id"/><field name="quantity"/><field name="rate"/><field name="currency_id" column_invisible="1"/><field name="amount"/><field name="reserved_qty"/><field name="net_qty"/><field name="held_qty"/><field name="available_qty"/><field name="available_amount"/></list></field></page>
-<page string="Financial Summary"><group><field name="previous_amount"/><field name="amount"/><field name="cumulative_amount"/></group></page>
-<page string="Supporting Evidence"><group><field name="evidence"/><field name="notes"/><field name="approval_reference"/></group></page>
-<page string="Approval History"><group><field name="submitted_by_id"/><field name="submitted_at"/><field name="approved_by_id"/><field name="approved_at"/></group>
-<field name="history_ids"><list create="0" edit="0" delete="0"><field name="operation"/><field name="actor_id"/><field name="occurred_at"/><field name="reason"/></list></field></page>
-<page string="Billing Status"><field name="line_ids"><list create="0" edit="0" delete="0"><field name="work_item_id"/><field name="currency_id" column_invisible="1"/><field name="amount"/><field name="reserved_amount"/><field name="posted_amount"/><field name="credited_amount"/><field name="net_amount"/><field name="held_amount"/><field name="available_amount"/></list></field></page>
-</notebook></sheet><chatter/></form></field>
-</record>
-<record id="p4_line_list" model="ir.ui.view">
-<field name="name">p4_line_list</field><field name="model">gt.boq.certificate.line</field>
-<field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="contract_id"/><field name="certificate_id"/><field name="certificate_date"/><field name="age_days"/><field name="work_item_id"/><field name="measurement_id"/><field name="variation_id"/><field name="uom_id"/><field name="quantity"/><field name="rate"/><field name="currency_id" column_invisible="1"/><field name="amount"/><field name="reserved_qty"/><field name="net_qty"/><field name="held_qty"/><field name="available_qty"/><field name="available_amount"/><field name="status"/></list></field>
-</record>
-<record id="p4_line_search" model="ir.ui.view">
-<field name="name">p4_line_search</field><field name="model">gt.boq.certificate.line</field>
-<field name="arch" type="xml"><search><field name="contract_id"/><field name="project_id"/><field name="partner_id"/><field name="company_id"/><field name="certificate_id"/><field name="work_item_id"/><field name="section_code"/><field name="tranche_id"/><filter name="available" string="Available to Invoice" domain="[('status','=','available')]"/><filter name="partial" string="Partially Billed" domain="[('status','=','partial')]"/><filter name="billed" string="Fully Billed" domain="[('status','=','billed')]"/><filter name="pending" string="Draft Invoice Pending" domain="[('status','=','pending')]"/><filter name="hold" string="Credit Disposition Required" domain="[('status','=','hold')]"/><filter name="exception" string="Billing Exception" domain="[('status','=','exception')]"/><filter name="period" date="certificate_date" string="Certification date"/></search></field>
-</record>
-<record id="p4_line_form" model="ir.ui.view">
-<field name="name">p4_line_form</field><field name="model">gt.boq.certificate.line</field>
-<field name="arch" type="xml"><form create="0" edit="0" delete="0"><header><button name="%(fin_reverse)d" type="action" string="Reverse Certification Line" context="{'default_operation':'reverse','default_contract_id':contract_id,'default_segment_id':id}" invisible="not active_segment" groups="gt_construction_boq_changes.group_manager"/>
-<button name="%(fin_resolve)d" type="action" string="Release after review" context="{'default_operation':'resolve','default_contract_id':contract_id,'default_segment_id':id}" invisible="not on_hold" groups="gt_construction_boq_changes.group_manager"/>
-<field name="active_segment" invisible="1"/></header><sheet><group col="4"><field name="contract_id"/><field name="project_id"/><field name="partner_id"/><field name="certificate_id"/><field name="certificate_date"/><field name="work_item_id"/><field name="measurement_id"/><field name="variation_id"/><field name="uom_id"/><field name="quantity"/><field name="rate"/><field name="currency_id" invisible="1"/><field name="amount"/><field name="reserved_qty"/><field name="net_qty"/><field name="held_qty"/><field name="available_qty"/><field name="available_amount"/><field name="allocation_event_id"/><field name="tranche_id"/><field name="previous_qty"/><field name="previous_raw"/><field name="raw_amount"/><field name="previous_rounded"/><field name="cumulative_rounded"/><field name="adjustment"/><field name="reversal_source_id"/><field name="on_hold"/></group><field name="billing_ids"><list create="0" edit="0" delete="0"><field name="move_id"/><field name="state"/><field name="source_id"/><field name="quantity"/><field name="currency_id" column_invisible="1"/><field name="amount"/><field name="disposition"/></list></field></sheet></form></field>
-</record>
-<record id="p4_alloc_list" model="ir.ui.view">
-<field name="name">p4_alloc_list</field><field name="model">gt.boq.billing.allocation</field>
-<field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="contract_id"/><field name="certificate_id"/><field name="work_item_id"/><field name="move_id"/><field name="state"/><field name="source_id"/><field name="quantity"/><field name="rate"/><field name="currency_id" column_invisible="1"/><field name="amount"/><field name="adjustment"/><field name="disposition"/></list></field>
-</record>
-<record id="p4_alloc_form" model="ir.ui.view">
-<field name="name">p4_alloc_form</field><field name="model">gt.boq.billing.allocation</field>
-<field name="arch" type="xml"><form create="0" edit="0" delete="0"><header><button name="%(fin_release)d" type="action" string="Release for Rebilling" context="{'default_operation':'release','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition == 'release'" groups="gt_construction_boq_changes.group_manager"/>
-<button name="%(fin_review)d" type="action" string="Certification Review" context="{'default_operation':'review','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition == 'release'" groups="gt_construction_boq_changes.group_manager"/>
-<button name="%(fin_dispute)d" type="action" string="Dispute Hold" context="{'default_operation':'dispute','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition == 'release'" groups="gt_construction_boq_changes.group_manager"/>
-</header><sheet><group col="4"><field name="contract_id"/><field name="certificate_id"/><field name="work_item_id"/><field name="move_id"/><field name="state"/><field name="source_id"/><field name="quantity"/><field name="rate"/><field name="currency_id" invisible="1"/><field name="amount"/><field name="adjustment"/><field name="disposition"/><field name="certificate_line_id"/><field name="allocation_event_id"/><field name="move_line_id"/><field name="rounding_line_id"/><field name="refundable_qty"/><field name="refundable_amount"/><field name="pending_credit"/><field name="posted_credit"/></group></sheet></form></field>
-</record>
-<record id="p4_issue_list" model="ir.ui.view">
-<field name="name">p4_issue_list</field><field name="model">gt.boq.billing.exception</field>
-<field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="contract_id"/><field name="move_id"/><field name="name"/><field name="currency_id" column_invisible="1"/><field name="expected"/><field name="actual"/><field name="difference"/><field name="responsible_id"/><field name="create_date"/><field name="resolved"/></list></field>
-</record>
-<record id="p4_issue_form" model="ir.ui.view">
-<field name="name">p4_issue_form</field><field name="model">gt.boq.billing.exception</field>
-<field name="arch" type="xml"><form create="0" edit="0" delete="0"><header></header><sheet><group col="4"><field name="contract_id"/><field name="move_id"/><field name="name"/><field name="currency_id" invisible="1"/><field name="expected"/><field name="actual"/><field name="difference"/><field name="responsible_id"/><field name="create_date"/><field name="resolved"/></group></sheet></form></field>
-</record>
-<record id="p4_contract" model="ir.ui.view">
-<field name="name">p4_contract</field><field name="model">gt.boq.contract</field><field name="inherit_id" ref="contract_form"/>
-<field name="arch" type="xml"><xpath expr="//notebook" position="inside"><page string="Financial reconciliation" invisible="state != 'active'">
-<button name="%(fin_certify)d" type="action" string="Create Progress Certificate" context="{'default_operation':'certify','default_contract_id':id}" invisible="False" groups="gt_construction_boq_changes.group_surveyor"/>
-<button name="%(fin_invoice)d" type="action" string="Generate Customer Invoice" context="{'default_operation':'invoice','default_contract_id':id}" invisible="False" groups="gt_construction_boq_changes.group_billing"/>
-<button name="%(fin_credit)d" type="action" string="Create BOQ Credit Note" context="{'default_operation':'credit','default_contract_id':id}" invisible="False" groups="gt_construction_boq_changes.group_billing"/>
-
-<button name="action_reconcile" type="object" string="Check reconciliation" groups="gt_construction_boq_changes.group_billing,gt_construction_boq_changes.group_manager"/>
-<field name="dedication_ids" invisible="1"/>
-<button name="action_dedicate" type="object" string="Dedicate sales order" groups="gt_construction_boq_changes.group_manager" invisible="not sale_order_id or dedication_ids" confirm="Confirm all work on this order is exclusively billed through this construction contract. Native order invoicing will be blocked permanently."/>
-<group><group string="Certification"><field name="original_amount"/><field name="approved_additions"/><field name="approved_deductions"/><field name="revised_amount"/><field name="allocated_value"/><field name="uncertified_allocated"/><field name="certified_amount"/><field name="uncertified_amount"/><field name="certification_percent" widget="progressbar"/></group>
-<group string="Billing excluding tax"><field name="posted_amount"/><field name="credited_amount"/><field name="net_amount"/><field name="reserved_amount"/><field name="held_amount"/><field name="available_amount"/><field name="billing_percent" widget="progressbar"/></group></group>
-<field name="segment_ids"><list create="0" edit="0" delete="0"><field name="certificate_id"/><field name="work_item_id"/><field name="measurement_id"/><field name="variation_id"/><field name="uom_id"/><field name="quantity"/><field name="rate"/><field name="currency_id" column_invisible="1"/><field name="amount"/><field name="reserved_qty"/><field name="net_qty"/><field name="held_qty"/><field name="available_qty"/><field name="available_amount"/></list></field></page></xpath></field>
-</record>
-<record id="p4_account" model="ir.ui.view">
-<field name="name">p4_account</field><field name="model">account.move</field><field name="inherit_id" ref="account.view_move_form"/>
-<field name="arch" type="xml"><xpath expr="//sheet/notebook" position="inside"><page string="BOQ Billing" groups="gt_construction_boq_changes.group_viewer" invisible="not boq_contract_id"><group><field name="boq_contract_id"/></group>
-<button name="%(fin_credit)d" type="action" string="Create BOQ Credit Note" context="{'default_operation':'credit','default_contract_id':boq_contract_id,'default_original_id':id}" invisible="state != 'posted' or move_type != 'out_invoice'" groups="gt_construction_boq_changes.group_billing"/>
-
-<field name="boq_allocation_ids"><list create="0" edit="0" delete="0"><field name="certificate_id"/><field name="work_item_id"/><field name="quantity"/><field name="currency_id" column_invisible="1"/><field name="amount"/><field name="adjustment"/></list></field></page></xpath></field>
-</record>
-<menuitem id="menu_fin_cert" name="Certification" parent="menu_boq" sequence="75"/>
-<menuitem id="menu_fin_bill" name="Billing" parent="menu_boq" sequence="75"/>
-<record id="fin_all" model="ir.actions.act_window"><field name="name">Progress Certificates</field><field name="res_model">gt.boq.certificate</field><field name="view_mode">list,form</field><field name="domain">[]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_all" name="Progress Certificates" parent="menu_fin_cert" action="fin_all"/>
-<record id="fin_my" model="ir.actions.act_window"><field name="name">My Certificates</field><field name="res_model">gt.boq.certificate</field><field name="view_mode">list,form</field><field name="domain">[('prepared_by_id','=',uid)]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_my" name="My Certificates" parent="menu_fin_cert" action="fin_my"/>
-<record id="fin_waiting" model="ir.actions.act_window"><field name="name">Pending Approval</field><field name="res_model">gt.boq.certificate</field><field name="view_mode">list,form</field><field name="domain">[('state','=','submitted')]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_waiting" name="Pending Approval" parent="menu_fin_cert" action="fin_waiting"/>
-<record id="fin_done" model="ir.actions.act_window"><field name="name">Approved Certificates</field><field name="res_model">gt.boq.certificate</field><field name="view_mode">list,form</field><field name="domain">[('state','=','approved')]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_done" name="Approved Certificates" parent="menu_fin_cert" action="fin_done"/>
-<record id="fin_reversals" model="ir.actions.act_window"><field name="name">Certification Reversals</field><field name="res_model">gt.boq.certificate</field><field name="view_mode">list,form</field><field name="domain">[('reversal','=',True)]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_reversals" name="Certification Reversals" parent="menu_fin_cert" action="fin_reversals"/>
-<record id="fin_holds" model="ir.actions.act_window"><field name="name">Recertification Holds</field><field name="res_model">gt.boq.certificate.line</field><field name="view_mode">list,form</field><field name="domain">[('on_hold','=',True)]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_holds" name="Recertification Holds" parent="menu_fin_cert" action="fin_holds"/>
-<record id="fin_unbilled" model="ir.actions.act_window"><field name="name">Available to Invoice</field><field name="res_model">gt.boq.certificate.line</field><field name="view_mode">list,form</field><field name="domain">[('certificate_id.state','=','approved'),('quantity','>',0)]</field><field name="context">{'search_default_available':1}</field></record>
-<menuitem id="menu_fin_unbilled" name="Available to Invoice" parent="menu_fin_bill" action="fin_unbilled"/>
-<record id="fin_drafts" model="ir.actions.act_window"><field name="name">Draft Customer Invoices</field><field name="res_model">account.move</field><field name="view_mode">list,form</field><field name="domain">[('boq_contract_id','!=',False),('move_type','=','out_invoice'),('state','=','draft')]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_drafts" name="Draft Customer Invoices" parent="menu_fin_bill" action="fin_drafts" groups="gt_construction_boq_changes.group_billing"/>
-<record id="fin_invoices" model="ir.actions.act_window"><field name="name">Posted Customer Invoices</field><field name="res_model">account.move</field><field name="view_mode">list,form</field><field name="domain">[('boq_contract_id','!=',False),('move_type','=','out_invoice'),('state','=','posted')]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_invoices" name="Posted Customer Invoices" parent="menu_fin_bill" action="fin_invoices" groups="gt_construction_boq_changes.group_billing"/>
-<record id="fin_credits" model="ir.actions.act_window"><field name="name">Credit Notes</field><field name="res_model">account.move</field><field name="view_mode">list,form</field><field name="domain">[('boq_contract_id','!=',False),('move_type','=','out_refund')]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_credits" name="Credit Notes" parent="menu_fin_bill" action="fin_credits" groups="gt_construction_boq_changes.group_billing"/>
-<record id="fin_decisions" model="ir.actions.act_window"><field name="name">Credit Dispositions</field><field name="res_model">gt.boq.billing.allocation</field><field name="view_mode">list,form</field><field name="domain">[('source_id','!=',False),('move_id.state','=','posted')]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_decisions" name="Credit Dispositions" parent="menu_fin_bill" action="fin_decisions"/>
-<record id="fin_allocations" model="ir.actions.act_window"><field name="name">Billing Allocations</field><field name="res_model">gt.boq.billing.allocation</field><field name="view_mode">list,form</field><field name="domain">[]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_allocations" name="Billing Allocations" parent="menu_fin_bill" action="fin_allocations"/>
-<record id="fin_exceptions" model="ir.actions.act_window"><field name="name">Billing Exceptions</field><field name="res_model">gt.boq.billing.exception</field><field name="view_mode">list,form</field><field name="domain">[]</field><field name="context">{}</field></record>
-<menuitem id="menu_fin_exceptions" name="Billing Exceptions" parent="menu_fin_bill" action="fin_exceptions"/>
+  <record id="fin_certify" model="ir.actions.act_window">
+    <field name="name">Create Progress Certificate</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'certify'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_approved" model="ir.actions.act_window">
+    <field name="name">Approve</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'approved'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_rejected" model="ir.actions.act_window">
+    <field name="name">Reject</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'rejected'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_draft" model="ir.actions.act_window">
+    <field name="name">Return</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'draft'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_invoice" model="ir.actions.act_window">
+    <field name="name">Generate Customer Invoice</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'invoice'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_credit" model="ir.actions.act_window">
+    <field name="name">Create BOQ Credit Note</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'credit'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_resolve" model="ir.actions.act_window">
+    <field name="name">Release after review</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'resolve'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_reverse" model="ir.actions.act_window">
+    <field name="name">Reverse Certification Line</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'reverse'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_release" model="ir.actions.act_window">
+    <field name="name">Release for Rebilling</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'release'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_review" model="ir.actions.act_window">
+    <field name="name">Certification Review</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'review'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="fin_dispute" model="ir.actions.act_window">
+    <field name="name">Dispute Hold</field>
+    <field name="res_model">gt.boq.finance.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="context">{'default_operation':'dispute'}</field>
+    <field name="target">new</field>
+  </record>
+  <record id="p4_cert_list" model="ir.ui.view">
+    <field name="name">p4_cert_list</field>
+    <field name="model">gt.boq.certificate</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="name"/>
+        <field name="contract_id"/>
+        <field name="partner_id"/>
+        <field name="certificate_date"/>
+        <field name="period_start"/>
+        <field name="period_end"/>
+        <field name="prepared_by_id"/>
+        <field name="currency_id" column_invisible="1"/>
+        <field name="amount"/>
+        <field name="state"/>
+      </list>
+    </field>
+  </record>
+  <record id="p4_cert_search" model="ir.ui.view">
+    <field name="name">p4_cert_search</field>
+    <field name="model">gt.boq.certificate</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name"/>
+        <field name="contract_id"/>
+        <field name="partner_id"/>
+        <field name="project_id"/>
+        <field name="prepared_by_id"/>
+        <field name="external_reference"/>
+        <filter name="period" date="certificate_date" string="Certificate date"/>
+      </search>
+    </field>
+  </record>
+  <record id="p4_cert_form" model="ir.ui.view">
+    <field name="name">p4_cert_form</field>
+    <field name="model">gt.boq.certificate</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <header>
+          <button name="action_submit" type="object" string="Submit" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager" invisible="state != 'draft'" class="btn-primary"/>
+          <button name="%(fin_approved)d" type="action" string="Approve" context="{'default_operation':'approved','default_contract_id':contract_id,'default_certificate_id':id}" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_manager"/>
+          <button name="%(fin_draft)d" type="action" string="Return" context="{'default_operation':'draft','default_contract_id':contract_id,'default_certificate_id':id}" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_manager"/>
+          <button name="%(fin_rejected)d" type="action" string="Reject" context="{'default_operation':'rejected','default_contract_id':contract_id,'default_certificate_id':id}" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_manager"/>
+          <button name="action_cancel" type="object" string="Cancel" invisible="state not in ['submitted','draft']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
+          <button name="%(fin_invoice)d" type="action" string="Generate Customer Invoice" context="{'default_operation':'invoice','default_contract_id':contract_id,'default_certificate_id':id}" invisible="state != 'approved' or reversal" groups="gt_construction_boq_changes.group_billing"/>
+          <field name="state" widget="statusbar" statusbar_visible="draft,submitted,approved"/>
+        </header>
+        <sheet>
+          <h1>
+            <field name="name"/>
+          </h1>
+          <group>
+            <group string="Contract Information">
+              <field name="contract_id"/>
+              <field name="project_id"/>
+              <field name="partner_id"/>
+              <field name="company_id"/>
+              <field name="currency_id" invisible="1"/>
+              <field name="revision_id"/>
+            </group>
+            <group string="Certification Period">
+              <field name="external_reference"/>
+              <field name="certificate_date"/>
+              <field name="period_start"/>
+              <field name="period_end"/>
+              <field name="reversal"/>
+              <field name="prepared_by_id"/>
+            </group>
+          </group>
+          <notebook>
+            <page string="Certified Work">
+              <field name="line_ids">
+                <list create="0" edit="0" delete="0">
+                  <field name="work_item_id"/>
+                  <field name="measurement_id"/>
+                  <field name="variation_id"/>
+                  <field name="uom_id"/>
+                  <field name="quantity"/>
+                  <field name="rate"/>
+                  <field name="currency_id" column_invisible="1"/>
+                  <field name="amount"/>
+                  <field name="reserved_qty"/>
+                  <field name="net_qty"/>
+                  <field name="held_qty"/>
+                  <field name="available_qty"/>
+                  <field name="available_amount"/>
+                </list>
+              </field>
+            </page>
+            <page string="Financial Summary">
+              <group>
+                <field name="previous_amount"/>
+                <field name="amount"/>
+                <field name="cumulative_amount"/>
+              </group>
+            </page>
+            <page string="Supporting Evidence">
+              <group>
+                <field name="evidence"/>
+                <field name="notes"/>
+                <field name="approval_reference"/>
+              </group>
+            </page>
+            <page string="Approval History">
+              <group>
+                <field name="submitted_by_id"/>
+                <field name="submitted_at"/>
+                <field name="approved_by_id"/>
+                <field name="approved_at"/>
+                <field name="review_snapshot"/>
+                <field name="approval_snapshot"/>
+              </group>
+              <field name="history_ids">
+                <list create="0" edit="0" delete="0">
+                  <field name="operation"/>
+                  <field name="actor_id"/>
+                  <field name="occurred_at"/>
+                  <field name="reason"/>
+                </list>
+              </field>
+            </page>
+            <page string="Billing Status">
+              <field name="line_ids">
+                <list create="0" edit="0" delete="0">
+                  <field name="work_item_id"/>
+                  <field name="currency_id" column_invisible="1"/>
+                  <field name="amount"/>
+                  <field name="reserved_amount"/>
+                  <field name="posted_amount"/>
+                  <field name="credited_amount"/>
+                  <field name="net_amount"/>
+                  <field name="held_amount"/>
+                  <field name="available_amount"/>
+                </list>
+              </field>
+            </page>
+          </notebook>
+        </sheet>
+        <chatter/>
+      </form>
+    </field>
+  </record>
+  <record id="p4_line_list" model="ir.ui.view">
+    <field name="name">p4_line_list</field>
+    <field name="model">gt.boq.certificate.line</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="contract_id"/>
+        <field name="project_id" optional="show"/>
+        <field name="partner_id" optional="show"/>
+        <field name="billing_officer_id" optional="show"/>
+        <field name="certificate_id"/>
+        <field name="certificate_date"/>
+        <field name="age_days"/>
+        <field name="work_item_id"/>
+        <field name="measurement_id"/>
+        <field name="variation_id"/>
+        <field name="uom_id"/>
+        <field name="quantity"/>
+        <field name="rate"/>
+        <field name="currency_id" column_invisible="1"/>
+        <field name="amount"/>
+        <field name="reserved_qty"/>
+        <field name="net_qty"/>
+        <field name="held_qty"/>
+        <field name="available_qty"/>
+        <field name="available_amount"/>
+        <field name="status"/>
+      </list>
+    </field>
+  </record>
+  <record id="p4_line_search" model="ir.ui.view">
+    <field name="name">p4_line_search</field>
+    <field name="model">gt.boq.certificate.line</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="contract_id"/>
+        <field name="project_id"/>
+        <field name="partner_id"/>
+        <field name="company_id"/>
+        <field name="certificate_id"/>
+        <field name="work_item_id"/>
+        <field name="section_code"/>
+        <field name="tranche_id"/>
+        <filter name="available" string="Available to Invoice" domain="[('status','=','available')]"/>
+        <filter name="partial" string="Partially Billed" domain="[('status','=','partial')]"/>
+        <filter name="billed" string="Fully Billed" domain="[('status','=','billed')]"/>
+        <filter name="pending" string="Draft Invoice Pending" domain="[('status','=','pending')]"/>
+        <filter name="hold" string="Credit Disposition Required" domain="[('status','=','hold')]"/>
+        <filter name="exception" string="Billing Exception" domain="[('status','=','exception')]"/>
+        <filter name="period" date="certificate_date" string="Certification date"/>
+      </search>
+    </field>
+  </record>
+  <record id="p4_line_form" model="ir.ui.view">
+    <field name="name">p4_line_form</field>
+    <field name="model">gt.boq.certificate.line</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <header>
+          <button name="%(fin_reverse)d" type="action" string="Reverse Certification Line" context="{'default_operation':'reverse','default_contract_id':contract_id,'default_segment_id':id}" invisible="not active_segment" groups="gt_construction_boq_changes.group_manager"/>
+          <button name="%(fin_resolve)d" type="action" string="Release after review" context="{'default_operation':'resolve','default_contract_id':contract_id,'default_segment_id':id}" invisible="not on_hold" groups="gt_construction_boq_changes.group_manager"/>
+          <field name="active_segment" invisible="1"/>
+        </header>
+        <sheet>
+          <group col="4">
+            <field name="contract_id"/>
+            <field name="project_id"/>
+            <field name="partner_id"/>
+            <field name="certificate_id"/>
+            <field name="certificate_date"/>
+            <field name="work_item_id"/>
+            <field name="measurement_id"/>
+            <field name="variation_id"/>
+            <field name="uom_id"/>
+            <field name="quantity"/>
+            <field name="rate"/>
+            <field name="currency_id" invisible="1"/>
+            <field name="amount"/>
+            <field name="reserved_qty"/>
+            <field name="net_qty"/>
+            <field name="held_qty"/>
+            <field name="available_qty"/>
+            <field name="available_amount"/>
+            <field name="allocation_event_id"/>
+            <field name="tranche_id"/>
+            <field name="previous_qty"/>
+            <field name="previous_raw"/>
+            <field name="raw_amount"/>
+            <field name="previous_rounded"/>
+            <field name="cumulative_rounded"/>
+            <field name="adjustment"/>
+            <field name="reversal_source_id"/>
+            <field name="on_hold"/>
+          </group>
+          <field name="billing_ids">
+            <list create="0" edit="0" delete="0">
+              <field name="move_id"/>
+              <field name="state"/>
+              <field name="source_id"/>
+              <field name="quantity"/>
+              <field name="currency_id" column_invisible="1"/>
+              <field name="amount"/>
+              <field name="disposition"/>
+            </list>
+          </field>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="p4_alloc_list" model="ir.ui.view">
+    <field name="name">p4_alloc_list</field>
+    <field name="model">gt.boq.billing.allocation</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="contract_id"/>
+        <field name="certificate_id"/>
+        <field name="work_item_id"/>
+        <field name="move_id"/>
+        <field name="state"/>
+        <field name="source_id"/>
+        <field name="quantity"/>
+        <field name="rate"/>
+        <field name="currency_id" column_invisible="1"/>
+        <field name="amount"/>
+        <field name="adjustment"/>
+        <field name="disposition"/>
+      </list>
+    </field>
+  </record>
+  <record id="p4_alloc_form" model="ir.ui.view">
+    <field name="name">p4_alloc_form</field>
+    <field name="model">gt.boq.billing.allocation</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <header>
+          <button name="%(fin_release)d" type="action" string="Release for Rebilling" context="{'default_operation':'release','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition == 'release'" groups="gt_construction_boq_changes.group_manager"/>
+          <button name="%(fin_review)d" type="action" string="Certification Review" context="{'default_operation':'review','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition == 'release'" groups="gt_construction_boq_changes.group_manager"/>
+          <button name="%(fin_dispute)d" type="action" string="Dispute Hold" context="{'default_operation':'dispute','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition == 'release'" groups="gt_construction_boq_changes.group_manager"/>
+        </header>
+        <sheet>
+          <group col="4">
+            <field name="contract_id"/>
+            <field name="certificate_id"/>
+            <field name="work_item_id"/>
+            <field name="move_id"/>
+            <field name="state"/>
+            <field name="source_id"/>
+            <field name="quantity"/>
+            <field name="rate"/>
+            <field name="currency_id" invisible="1"/>
+            <field name="amount"/>
+            <field name="adjustment"/>
+            <field name="disposition"/>
+            <field name="certificate_line_id"/>
+            <field name="allocation_event_id"/>
+            <field name="move_line_id"/>
+            <field name="rounding_line_id"/>
+            <field name="refundable_qty"/>
+            <field name="refundable_amount"/>
+            <field name="pending_credit"/>
+            <field name="posted_credit"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="p4_issue_list" model="ir.ui.view">
+    <field name="name">p4_issue_list</field>
+    <field name="model">gt.boq.billing.exception</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="contract_id"/>
+        <field name="move_id"/>
+        <field name="name"/>
+        <field name="currency_id" column_invisible="1"/>
+        <field name="expected"/>
+        <field name="actual"/>
+        <field name="difference"/>
+        <field name="responsible_id"/>
+        <field name="create_date"/>
+        <field name="resolved"/>
+      </list>
+    </field>
+  </record>
+  <record id="p4_issue_form" model="ir.ui.view">
+    <field name="name">p4_issue_form</field>
+    <field name="model">gt.boq.billing.exception</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <header/>
+        <sheet>
+          <group col="4">
+            <field name="contract_id"/>
+            <field name="move_id"/>
+            <field name="name"/>
+            <field name="currency_id" invisible="1"/>
+            <field name="expected"/>
+            <field name="actual"/>
+            <field name="difference"/>
+            <field name="responsible_id"/>
+            <field name="create_date"/>
+            <field name="resolved"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="p4_contract" model="ir.ui.view">
+    <field name="name">p4_contract</field>
+    <field name="model">gt.boq.contract</field>
+    <field name="inherit_id" ref="contract_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//notebook" position="inside">
+        <page string="Financial reconciliation" invisible="state != 'active'">
+          <button name="%(fin_certify)d" type="action" string="Create Progress Certificate" context="{'default_operation':'certify','default_contract_id':id}" invisible="False" groups="gt_construction_boq_changes.group_surveyor"/>
+          <button name="%(fin_invoice)d" type="action" string="Generate Customer Invoice" context="{'default_operation':'invoice','default_contract_id':id}" invisible="False" groups="gt_construction_boq_changes.group_billing"/>
+          <button name="%(fin_credit)d" type="action" string="Create BOQ Credit Note" context="{'default_operation':'credit','default_contract_id':id}" invisible="False" groups="gt_construction_boq_changes.group_billing"/>
+          <button name="action_reconcile" type="object" string="Check reconciliation" groups="gt_construction_boq_changes.group_billing,gt_construction_boq_changes.group_manager"/>
+          <field name="dedication_ids" invisible="1"/>
+          <button name="action_dedicate" type="object" string="Dedicate sales order" groups="gt_construction_boq_changes.group_manager" invisible="not sale_order_id or dedication_ids" confirm="Confirm all work on this order is exclusively billed through this construction contract. Native order invoicing will be blocked permanently."/>
+          <group>
+            <group string="Certification">
+              <field name="original_amount"/>
+              <field name="approved_additions"/>
+              <field name="approved_deductions"/>
+              <field name="revised_amount"/>
+              <field name="allocated_value"/>
+              <field name="uncertified_allocated"/>
+              <field name="certified_amount"/>
+              <field name="uncertified_amount"/>
+              <field name="certification_percent" widget="progressbar"/>
+            </group>
+            <group string="Billing excluding tax">
+              <field name="posted_amount"/>
+              <field name="credited_amount"/>
+              <field name="net_amount"/>
+              <field name="reserved_amount"/>
+              <field name="held_amount"/>
+              <field name="available_amount"/>
+              <field name="billing_percent" widget="progressbar"/>
+            </group>
+          </group>
+          <field name="segment_ids">
+            <list create="0" edit="0" delete="0">
+              <field name="certificate_id"/>
+              <field name="work_item_id"/>
+              <field name="measurement_id"/>
+              <field name="variation_id"/>
+              <field name="uom_id"/>
+              <field name="quantity"/>
+              <field name="rate"/>
+              <field name="currency_id" column_invisible="1"/>
+              <field name="amount"/>
+              <field name="reserved_qty"/>
+              <field name="net_qty"/>
+              <field name="held_qty"/>
+              <field name="available_qty"/>
+              <field name="available_amount"/>
+            </list>
+          </field>
+        </page>
+      </xpath>
+    </field>
+  </record>
+  <record id="p4_account" model="ir.ui.view">
+    <field name="name">p4_account</field>
+    <field name="model">account.move</field>
+    <field name="inherit_id" ref="account.view_move_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//sheet/notebook" position="inside">
+        <page string="BOQ Billing" groups="gt_construction_boq_changes.group_viewer" invisible="not boq_contract_id">
+          <group>
+            <field name="boq_contract_id"/>
+          </group>
+          <button name="%(fin_credit)d" type="action" string="Create BOQ Credit Note" context="{'default_operation':'credit','default_contract_id':boq_contract_id,'default_original_id':id}" invisible="state != 'posted' or move_type != 'out_invoice'" groups="gt_construction_boq_changes.group_billing"/>
+          <field name="boq_allocation_ids">
+            <list create="0" edit="0" delete="0">
+              <field name="certificate_id"/>
+              <field name="work_item_id"/>
+              <field name="quantity"/>
+              <field name="currency_id" column_invisible="1"/>
+              <field name="amount"/>
+              <field name="adjustment"/>
+            </list>
+          </field>
+        </page>
+      </xpath>
+      <xpath expr="//div[@name='button_box']" position="inside">
+        <button name="action_boq_sources" type="object" string="BOQ Certificates" icon="fa-list" groups="gt_construction_boq_changes.group_viewer" invisible="not boq_contract_id" class="oe_stat_button"/>
+      </xpath>
+    </field>
+  </record>
+  <menuitem id="menu_fin_cert" name="Certification" parent="menu_boq" sequence="75"/>
+  <menuitem id="menu_fin_bill" name="Billing" parent="menu_boq" sequence="75"/>
+  <record id="fin_all" model="ir.actions.act_window">
+    <field name="name">Progress Certificates</field>
+    <field name="res_model">gt.boq.certificate</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_all" name="Progress Certificates" parent="menu_fin_cert" action="fin_all"/>
+  <record id="fin_my" model="ir.actions.act_window">
+    <field name="name">My Certificates</field>
+    <field name="res_model">gt.boq.certificate</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('prepared_by_id','=',uid)]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_my" name="My Certificates" parent="menu_fin_cert" action="fin_my"/>
+  <record id="fin_waiting" model="ir.actions.act_window">
+    <field name="name">Pending Approval</field>
+    <field name="res_model">gt.boq.certificate</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('state','=','submitted')]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_waiting" name="Pending Approval" parent="menu_fin_cert" action="fin_waiting"/>
+  <record id="fin_done" model="ir.actions.act_window">
+    <field name="name">Approved Certificates</field>
+    <field name="res_model">gt.boq.certificate</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('state','=','approved')]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_done" name="Approved Certificates" parent="menu_fin_cert" action="fin_done"/>
+  <record id="fin_reversals" model="ir.actions.act_window">
+    <field name="name">Certification Reversals</field>
+    <field name="res_model">gt.boq.certificate</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('reversal','=',True)]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_reversals" name="Certification Reversals" parent="menu_fin_cert" action="fin_reversals"/>
+  <record id="fin_holds" model="ir.actions.act_window">
+    <field name="name">Recertification Holds</field>
+    <field name="res_model">gt.boq.certificate.line</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('on_hold','=',True)]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_holds" name="Recertification Holds" parent="menu_fin_cert" action="fin_holds"/>
+  <record id="fin_unbilled" model="ir.actions.act_window">
+    <field name="name">Available to Invoice</field>
+    <field name="res_model">gt.boq.certificate.line</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('certificate_id.state','=','approved'),('quantity','&gt;',0)]</field>
+    <field name="context">{'search_default_available':1}</field>
+  </record>
+  <menuitem id="menu_fin_unbilled" name="Available to Invoice" parent="menu_fin_bill" action="fin_unbilled"/>
+  <record id="fin_drafts" model="ir.actions.act_window">
+    <field name="name">Draft Customer Invoices</field>
+    <field name="res_model">account.move</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('boq_contract_id','!=',False),('move_type','=','out_invoice'),('state','=','draft')]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_drafts" name="Draft Customer Invoices" parent="menu_fin_bill" action="fin_drafts" groups="gt_construction_boq_changes.group_billing"/>
+  <record id="fin_invoices" model="ir.actions.act_window">
+    <field name="name">Posted Customer Invoices</field>
+    <field name="res_model">account.move</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('boq_contract_id','!=',False),('move_type','=','out_invoice'),('state','=','posted')]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_invoices" name="Posted Customer Invoices" parent="menu_fin_bill" action="fin_invoices" groups="gt_construction_boq_changes.group_billing"/>
+  <record id="fin_credits" model="ir.actions.act_window">
+    <field name="name">Credit Notes</field>
+    <field name="res_model">account.move</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('boq_contract_id','!=',False),('move_type','=','out_refund')]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_credits" name="Credit Notes" parent="menu_fin_bill" action="fin_credits" groups="gt_construction_boq_changes.group_billing"/>
+  <record id="fin_decisions" model="ir.actions.act_window">
+    <field name="name">Credit Dispositions</field>
+    <field name="res_model">gt.boq.billing.allocation</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('source_id','!=',False),('move_id.state','=','posted')]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_decisions" name="Credit Dispositions" parent="menu_fin_bill" action="fin_decisions"/>
+  <record id="fin_allocations" model="ir.actions.act_window">
+    <field name="name">Billing Allocations</field>
+    <field name="res_model">gt.boq.billing.allocation</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_allocations" name="Billing Allocations" parent="menu_fin_bill" action="fin_allocations"/>
+  <record id="fin_exceptions" model="ir.actions.act_window">
+    <field name="name">Billing Exceptions</field>
+    <field name="res_model">gt.boq.billing.exception</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[]</field>
+    <field name="context">{}</field>
+  </record>
+  <menuitem id="menu_fin_exceptions" name="Billing Exceptions" parent="menu_fin_bill" action="fin_exceptions"/>
+  <menuitem id="menu_fin_certify" action="fin_certify" parent="menu_fin_cert" groups="gt_construction_boq_changes.group_surveyor"/>
+  <menuitem id="menu_fin_invoice" action="fin_invoice" parent="menu_fin_bill" groups="gt_construction_boq_changes.group_billing"/>
+  <menuitem id="menu_fin_credit" action="fin_credit" parent="menu_fin_bill" groups="gt_construction_boq_changes.group_billing"/>
 </odoo>

@@ -226,6 +226,8 @@ class Certificate(models.Model):
 
     def _calculate(self, save=False):
         c, cur = self.contract_id, self.currency_id
+        self.line_ids.allocation_event_id.check_access('read')
+        self.line_ids.allocation_event_id.source_id.check_access('read')
         require(self.period_start <= self.period_end <= self.certificate_date and self.line_ids,
                 'Check the reporting period, certificate date and selected allocations.')
         history = self.env['gt.boq.certificate.line'].search([
@@ -265,6 +267,8 @@ class Certificate(models.Model):
             if save:
                 super(Frozen, line.sudo()).write(amounts)
             details.append(dict(amounts, line=line.id, source=source.id, allocation=e.id,
+                description=w.description, code=w.code, section=w.section_code, name=w.name,
+                measurement_reference=e.source_id.measurement_id.reference, rate_revision=e.origin_revision_id.id,
                 net=e.net_allocated, held=e.held, measurement=e.source_id.id, item=w.id, product=w.product_id.id,
                 unit=w.uom_id.id, tranche=e.tranche_id.id, rate=e.rate, variation=e.origin_variation_id.id,
                 revision=e.revision_id.id, quantity=line.quantity))
@@ -272,7 +276,8 @@ class Certificate(models.Model):
         if save:
             super(Certificate, self.sudo()).write(dict(totals, revision_id=c.current_revision_id.id))
         return canonical(dict(totals, lines=details, version=1, contract=c.id, company=c.company_id.id,
-            customer=c.partner_id.id, currency=cur.id, revision=c.current_revision_id.id, evidence=self.evidence,
+            customer=c.partner_id.id, project=c.project_id.id, currency=cur.id, precision=cur.rounding,
+            preparer=self.prepared_by_id.id, revision=c.current_revision_id.id, evidence=self.evidence,
             period=[str(self.period_start),str(self.period_end)], date=str(self.certificate_date),
             reference=self.name, external=self.external_reference))
 
@@ -380,7 +385,15 @@ class CertificateLine(models.Model):
     available_amount = fields.Monetary(compute='_balances')
     status = fields.Char(compute='_balances', search='_search_status')
     age_days = fields.Integer(compute='_balances')
+    billing_officer_id = fields.Many2one('res.users', compute='_officer')
     _source = models.Constraint('UNIQUE(certificate_id,allocation_event_id)', 'Duplicate allocation.')
+
+    @api.depends('certificate_id.activity_ids.user_id')
+    def _officer(self):
+        for line in self:
+            task = line.certificate_id.sudo().activity_ids.filtered(
+                lambda a: (a.summary or '').startswith('BOQ unbilled / '))
+            line.billing_officer_id = task[:1].user_id
 
     @api.depends('certificate_id.state','history_ids','reversal_ids.certificate_id.state')
     def _status(self):

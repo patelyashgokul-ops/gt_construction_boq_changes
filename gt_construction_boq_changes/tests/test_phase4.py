@@ -381,6 +381,42 @@ class TestFinance(VariationCase):
         self.assertEqual(c.exception_ids.move_id,m)
         self.assertFalse(c.exception_ids.resolved)
 
+    def test_three_part_rounding(self):
+        self.env['decimal.precision'].search([('name','=','Product Unit')]).write({'digits':3})
+        self.setup_contract(1,10.01)
+        event=self.measure(1).line_ids.allocation_ids
+        values=[self.certify((event,q)).amount for q in (.333,.333,.334)]
+        self.assertEqual(self.c.certified_amount,10.01)
+        self.assertEqual(event.certifiable,0)
+        _logger.info('P4 cumulative 0.333 + 0.333 + 0.334: %s',values)
+
+    def test_held_correction(self):
+        self.setup_contract(3,50)
+        event=self.measure(3).line_ids.allocation_ids
+        cert=self.certify((event,3))
+        result=self.wiz('reverse',segment_id=cert.line_ids.id).action_confirm()
+        r=self.model('certificate','manager').browse(result['res_id'])
+        r.action_submit()
+        self.wiz('approved','admin',certificate_id=r.id).action_confirm()
+        self.assertEqual(event.held,3)
+        self.approve_measurement(self.correction(event.source_id,3))
+        self.assertEqual((event.net_allocated,event.certifiable,event.held),(0,0,0))
+        self.assertFalse(r.line_ids.on_hold)
+
+    def test_rejection_and_return(self):
+        self.setup_contract()
+        e=self.measure(1).line_ids.allocation_ids
+        cert=self.prepare((e,1))
+        cert.action_submit()
+        self.denied(self.wiz('rejected',evidence=False,certificate_id=cert.id).action_confirm)
+        self.wiz('rejected',certificate_id=cert.id).action_confirm()
+        self.assertEqual(cert.state,'rejected')
+        draft=self.prepare((e,1))
+        draft.action_cancel()
+        self.assertEqual(draft.state,'cancelled')
+        self.assertEqual(e.certifiable,1)
+
+
 
 
 @tagged('post_install','-at_install')

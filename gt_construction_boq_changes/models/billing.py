@@ -203,6 +203,21 @@ class AccountMove(models.Model):
         require(not self.boq_contract_id, 'Retain BOQ accounting history.')
         return super().unlink()
 
+    def copy(self, default=None):
+        require(not self.boq_contract_id, 'Generate a new draft from eligible BOQ quantities.')
+        return super().copy(default)
+
+    def action_boq_sources(self):
+        self.ensure_one()
+        self.check_access('read')
+        role(self.env, 'viewer')
+        require(self.boq_contract_id, 'No BOQ source.')
+        self.boq_contract_id.check_access('read')
+        self.boq_allocation_ids.check_access('read')
+        return dict(type='ir.actions.act_window', name='Progress Certificates',
+                    res_model='gt.boq.certificate', view_mode='list,form',
+                    domain=[('id','in',self.boq_allocation_ids.certificate_id.ids)])
+
     def button_draft(self):
         require(not self.boq_contract_id, 'Use BOQ credit notes for posted work.')
         return super().button_draft()

@@ -1,4 +1,4 @@
-# Construction BOQ Changes — Phase 3
+# Construction BOQ Changes — Phase 4
 
 Odoo 20 Community original construction BOQs, review, approval and immutable
 baseline evidence. Amounts are tax-exclusive. Sales order links are reference-only.
@@ -55,9 +55,8 @@ CSS and responsive rendering are not verified, per the user's backend-only prefe
 
 ## Commercial changes
 
-The addon explicitly depends on Community `project`, `sale`, `mail`, `uom` and
-`portal`. Accounting is installed transitively. The addon creates no accounting
-entries, invoices or certificates.
+The addon explicitly depends on Community `project`, `sale`, `mail`, `uom`,
+`portal` and `account`. Phase 4 adds explicit progress certification, draft customer billing and quantity-linked credits.
 
 1. Approve the original contract. Its immutable snapshot establishes Revision 0.
    On upgrade, the migration maps original items to work items, links all sheets
@@ -138,11 +137,41 @@ or tamper-proof storage is claimed. Attachments retain Odoo parent-record access
 checks; BOQ attachments cannot be public or token-accessible and are frozen on
 submission. Additional submitted evidence requires an authorized return to draft.
 
-Phase 4 must reserve identifiable net allocation events, protect certified
-commitments and draft invoices against corrections or reductions, reconcile
-posted invoices and credit notes and prevent parallel sales-order billing.
-Future billing must use standard account.move/account.move.line.
-No future-phase placeholder models are registered.
+## Certification and billing
+
+Use Financial reconciliation on an active contract. A surveyor loads eligible
+measurements and enters quantities explicitly. Earlier measurements are marked
+as carried forward. Submission freezes the evidence and calculated rates. A
+different manager reviews the snapshot. Return a stale review and resubmit to
+refresh capacity. Cancel and replace the draft to change its source lines.
+Approval alone creates no accounting entries.
+
+The billing officer also needs standard Odoo invoicing access. Load approved
+segments from one contract, select a sales journal, enter quantities and preview
+the standard tax totals. The preview rolls back the draft and reservations.
+Confirm to create a draft and use Accounting to post it. Cancel a draft and
+regenerate to change commercial details. The standard receivable, payment
+status, taxes and company currency conversion belong to Accounting. BOQ
+reconciliation uses untaxed contract currency. A separately linked BOQ Billing
+Rounding line can represent one currency increment. Combine residual quantities
+or check tax, product price precision and currency settings if exact billing fails.
+
+Create BOQ Credit Note uses a posted invoice and positive source quantities.
+Posting places each credit on hold. A manager documents a release, certification
+review or dispute. Complete reversals consume the most recent eligible segment
+of an item first. A second manager must approve. Released physical work stays
+blocked until reviewed or resolved by an approved matching correction.
+
+For a linked sale, a manager must confirm the whole order is dedicated to
+this contract. Use a separate order for unrelated work. The dedicated order
+is reference-only and its standard invoiced quantities are never fabricated.
+Manual invoices or separate orders without these links cannot reliably be
+detected. Accounting users retain standard visibility of accounting records,
+including invoice descriptions. Construction evidence and approval history
+require BOQ access, an allowed company and the parent project's visibility.
+No group in this addon grants accounting access. Check reconciliation from
+the contract to refresh exceptions. Investigate discrepancies at their source.
+Never edit posted amounts to clear a warning.
 
 Automated Odoo tests live in `tests/`; local scripts, reports, runtime data and logs
 live in `.test/` and must be excluded from release packages in Phase 6. Use isolated
