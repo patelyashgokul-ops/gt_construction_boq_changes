@@ -58,7 +58,7 @@ class Billing(models.Model):
     def _refund(self):
         for a in self:
             credits = a.sudo().credit_ids.filtered(lambda r: r.state != 'cancel')
-            decisions = a.sudo().history_ids.filtered(lambda e: e.operation in ('release','review','dispute'))
+            decisions = a.sudo().history_ids.filtered(lambda e: e.operation in ('release','review','dispute','consumed'))
             a.disposition = decisions[:1].operation or ('pending' if a.source_id and a.state == 'posted' else False)
             a.pending_credit = sum(credits.filtered(lambda r: r.state == 'draft').mapped('quantity'))
             a.posted_credit = sum(credits.filtered(lambda r: r.state == 'posted').mapped('quantity'))

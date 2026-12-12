@@ -316,6 +316,8 @@ class Certificate(models.Model):
                 c._audit_finance('recertification hold', line=self.line_ids, reason=self.evidence)
                 activity(self, 'hold', 'Review recertification hold')
                 for a in self.line_ids.reversal_source_id.billing_ids.filtered(lambda a: a.disposition == 'review'):
+                    c._audit_finance('consumed', allocation=a, previous_state='review',
+                                     new_state='consumed', reason=self.name, event_key=f'consumed/{a.id}')
                     activity(c, f'credit {a.id}')
                 self.line_ids.reversal_source_id.certificate_id._remind()
             self._remind()
