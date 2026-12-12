@@ -232,6 +232,7 @@ class AccountMove(models.Model):
             refund = m.move_type == 'out_refund'
             require(c and rows and c.company_id == m.company_id and c.currency_id == cur and
                     c.partner_id == m.partner_id and m.move_type in ('out_invoice','out_refund') and
+                    not m.sudo().invoice_line_ids.sale_line_ids and
                     m.invoice_line_ids == rows.move_line_id | rows.rounding_line_id and
                     not cur.compare_amounts(m.amount_untaxed, sum(rows.mapped('amount'))),
                     'Invoice header, lines or untaxed amount disagree with BOQ allocations.')
@@ -391,6 +392,8 @@ class SaleLine(models.Model):
 
     @api.constrains('invoice_lines','is_downpayment','order_id')
     def _protect_sales(self):
+        require(not self.sudo().invoice_lines.move_id.boq_contract_id,
+                'BOQ billing cannot be attributed to native sales lines.')
         self.sudo().filtered(lambda l: l.invoice_lines or l.is_downpayment).order_id._guard_native()
 
     def _prepare_invoice_line(self, **optional_values):

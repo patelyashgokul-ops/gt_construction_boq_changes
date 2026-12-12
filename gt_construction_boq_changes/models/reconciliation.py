@@ -1,6 +1,8 @@
 # Copyright 2026 Golok Technology. License OPL-1.
+from markupsafe import Markup
 from odoo import api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import format_amount
 
 from .boq import role
 from .certificate import activity, require
@@ -14,7 +16,8 @@ class Contract(models.Model):
     dedication_ids = fields.One2many('gt.boq.dedication','contract_id', readonly=True)
     segment_ids = fields.One2many('gt.boq.certificate.line','contract_id', readonly=True)
     exception_ids = fields.One2many('gt.boq.billing.exception','contract_id', readonly=True)
-    _technical = ContractSummary._technical | {'dedication_ids','segment_ids','exception_ids'}
+    _technical = ContractSummary._technical | {'dedication_ids','segment_ids','exception_ids','financial_breakdown'}
+    financial_breakdown = fields.Html(compute='_breakdown')
     certified_amount = fields.Monetary(compute='_finance')
     reserved_amount = fields.Monetary(compute='_finance')
     posted_amount = fields.Monetary(compute='_finance')
@@ -27,6 +30,37 @@ class Contract(models.Model):
     uncertified_allocated = fields.Monetary(compute='_finance')
     certification_percent = fields.Float(compute='_finance')
     billing_percent = fields.Float(compute='_finance')
+
+    @api.depends_context('lang', 'uid')
+    @api.depends('segment_ids.available_amount', 'segment_ids.certificate_id.state')
+    def _breakdown(self):
+        """Group the same balances as the contract without mixing tax or payments."""
+        for c in self:
+            lines = c.segment_ids.filtered(lambda l: l.certificate_id.state == 'approved')
+            tables = []
+            for title, key in [('Section','section_code'), ('Work item','work_item_id'),
+                               ('Rate tranche','tranche_id'), ('Certificate','certificate_id')]:
+                rows = []
+                for group, segments in lines.grouped(key).items():
+                    if key == 'tranche_id':
+                        label = f'{group.work_item_id.code} / #{group.id} × {group.rate}'
+                    else:
+                        label = group if key == 'section_code' else group.display_name
+                    # Reversals retire entitlement on the original certificate.
+                    amounts = [sum(segments.filtered('active_segment').mapped('amount'))]
+                    amounts.extend(sum(segments.mapped(field)) for field in (
+                        'reserved_amount','posted_amount','credited_amount','net_amount',
+                        'held_amount','available_amount'))
+                    cells = Markup('').join(Markup('<td>%s</td>') % format_amount(
+                        self.env, value, c.currency_id) for value in amounts)
+                    rows.append(Markup('<tr><th>%s</th>%s</tr>') % (label, cells))
+                if rows:
+                    tables.append(Markup(
+                        '<h4>%s</h4><table class="table table-sm"><thead><tr><th>Source</th>'
+                        '<th>Net certified</th><th>Draft</th><th>Posted</th><th>Credits</th>'
+                        '<th>Net billed</th><th>Held</th><th>Available</th></tr></thead>'
+                        '<tbody>%s</tbody></table>') % (title, Markup('').join(rows)))
+            c.financial_breakdown = Markup('').join(tables)
 
     @api.depends('segment_ids.available_amount','segment_ids.certificate_id.state','revised_amount',
                  'work_item_ids.tranche_ids.allocated')

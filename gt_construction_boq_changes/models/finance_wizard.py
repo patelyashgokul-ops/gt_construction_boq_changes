@@ -161,10 +161,11 @@ class Entry(models.TransientModel):
 
     @api.constrains('wizard_id','event_id','segment_id','source_id')
     def _check_sources(self):
+        for records in (self.event_id, self.segment_id, self.source_id):
+            records.check_access('read')
         for x in self:
             for r in (x.event_id,x.segment_id,x.source_id):
                 if r:
-                    r.check_access('read')
                     require(r.contract_id == x.contract_id,'Cross-contract selection.')
 
     @api.depends('quantity','event_id','segment_id','source_id','wizard_id.period_start')
