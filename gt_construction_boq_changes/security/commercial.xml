@@ -1,0 +1,200 @@
+<odoo>
+  <record id="commercial_work_item_0" model="ir.access">
+    <field name="name">work_item company</field>
+    <field name="model_id" ref="model_gt_boq_work_item"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_work_item_1" model="ir.access">
+    <field name="name">work_item assignment</field>
+    <field name="model_id" ref="model_gt_boq_work_item"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_work_item_2" model="ir.access">
+    <field name="name">work_item project</field>
+    <field name="model_id" ref="model_gt_boq_work_item"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_rate_tranche_0" model="ir.access">
+    <field name="name">rate_tranche company</field>
+    <field name="model_id" ref="model_gt_boq_rate_tranche"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_rate_tranche_1" model="ir.access">
+    <field name="name">rate_tranche assignment</field>
+    <field name="model_id" ref="model_gt_boq_rate_tranche"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_rate_tranche_2" model="ir.access">
+    <field name="name">rate_tranche project</field>
+    <field name="model_id" ref="model_gt_boq_rate_tranche"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_allocation_event_0" model="ir.access">
+    <field name="name">allocation_event company</field>
+    <field name="model_id" ref="model_gt_boq_allocation_event"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_allocation_event_1" model="ir.access">
+    <field name="name">allocation_event assignment</field>
+    <field name="model_id" ref="model_gt_boq_allocation_event"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_allocation_event_2" model="ir.access">
+    <field name="name">allocation_event project</field>
+    <field name="model_id" ref="model_gt_boq_allocation_event"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_revision_0" model="ir.access">
+    <field name="name">revision company</field>
+    <field name="model_id" ref="model_gt_boq_revision"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_revision_1" model="ir.access">
+    <field name="name">revision assignment</field>
+    <field name="model_id" ref="model_gt_boq_revision"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_revision_2" model="ir.access">
+    <field name="name">revision project</field>
+    <field name="model_id" ref="model_gt_boq_revision"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_revision_line_0" model="ir.access">
+    <field name="name">revision_line company</field>
+    <field name="model_id" ref="model_gt_boq_revision_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_revision_line_1" model="ir.access">
+    <field name="name">revision_line assignment</field>
+    <field name="model_id" ref="model_gt_boq_revision_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_revision_line_2" model="ir.access">
+    <field name="name">revision_line project</field>
+    <field name="model_id" ref="model_gt_boq_revision_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_approval_log_0" model="ir.access">
+    <field name="name">approval_log company</field>
+    <field name="model_id" ref="model_gt_boq_approval_log"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_approval_log_1" model="ir.access">
+    <field name="name">approval_log assignment</field>
+    <field name="model_id" ref="model_gt_boq_approval_log"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_approval_log_2" model="ir.access">
+    <field name="name">approval_log project</field>
+    <field name="model_id" ref="model_gt_boq_approval_log"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_client_0" model="ir.access">
+    <field name="name">client company</field>
+    <field name="model_id" ref="model_gt_boq_client"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_client_1" model="ir.access">
+    <field name="name">client assignment</field>
+    <field name="model_id" ref="model_gt_boq_client"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_client_2" model="ir.access">
+    <field name="name">client project</field>
+    <field name="model_id" ref="model_gt_boq_client"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_variation_0" model="ir.access">
+    <field name="name">variation company</field>
+    <field name="model_id" ref="model_gt_boq_variation"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_variation_1" model="ir.access">
+    <field name="name">variation assignment</field>
+    <field name="model_id" ref="model_gt_boq_variation"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_variation_2" model="ir.access">
+    <field name="name">variation project</field>
+    <field name="model_id" ref="model_gt_boq_variation"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_variation_3" model="ir.access">
+    <field name="name">variation review</field>
+    <field name="model_id" ref="model_gt_boq_variation"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if any(user.has_group('gt_construction_boq_changes.group_' + r) for r in ('surveyor','manager')) else [('state','=', 'approved')]</field>
+  </record>
+  <record id="commercial_variation_line_0" model="ir.access">
+    <field name="name">variation_line company</field>
+    <field name="model_id" ref="model_gt_boq_variation_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_variation_line_1" model="ir.access">
+    <field name="name">variation_line assignment</field>
+    <field name="model_id" ref="model_gt_boq_variation_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_variation_line_2" model="ir.access">
+    <field name="name">variation_line project</field>
+    <field name="model_id" ref="model_gt_boq_variation_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_variation_line_3" model="ir.access">
+    <field name="name">variation_line review</field>
+    <field name="model_id" ref="model_gt_boq_variation_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if any(user.has_group('gt_construction_boq_changes.group_' + r) for r in ('surveyor','manager')) else [('variation_id.state','=', 'approved')]</field>
+  </record>
+  <record id="commercial_selection_0" model="ir.access">
+    <field name="name">selection company</field>
+    <field name="model_id" ref="model_gt_boq_selection"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="commercial_selection_1" model="ir.access">
+    <field name="name">selection assignment</field>
+    <field name="model_id" ref="model_gt_boq_selection"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_selection_2" model="ir.access">
+    <field name="name">selection project</field>
+    <field name="model_id" ref="model_gt_boq_selection"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="commercial_selection_3" model="ir.access">
+    <field name="name">selection review</field>
+    <field name="model_id" ref="model_gt_boq_selection"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if any(user.has_group('gt_construction_boq_changes.group_' + r) for r in ('surveyor','manager')) else [('line_id.variation_id.state','=', 'approved')]</field>
+  </record>
+</odoo>
