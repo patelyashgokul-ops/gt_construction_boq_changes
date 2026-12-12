@@ -122,7 +122,25 @@ class Capacity(models.Model):
         for row in rows:
             if row.get('allocated', 0) < 0:
                 event = self.browse(row['reversed_id'])
-                quantity(event.work_item_id.uom_id, -row['allocated'], event.certifiable)
+                unit = event.work_item_id.uom_id
+                requested = -row['allocated']
+                if unit.compare(requested, event.certifiable) > 0 and event.held:
+                    # Only a manager-approved correction against this exact allocation
+                    # can retire a complete physical hold. Never skip a rate segment.
+                    role(self.env, 'manager')
+                    correction = self.env['gt.boq.measurement.line'].browse(row['correction_id'])
+                    require(correction.correction_source_line_id == event.source_id and
+                            correction.measurement_state == 'approved', 'Approve the source correction first.')
+                    for held in event.certification_ids.filtered('on_hold').sorted('approval_order'):
+                        if unit.compare(requested, event.certifiable) <= 0:
+                            break
+                        require(unit.compare(requested - event.certifiable, -held.quantity) >= 0,
+                                'Review this hold before applying a partial correction.')
+                        event.contract_id._audit_finance('resolved', line=held,
+                            reason='Measurement correction ' + correction.measurement_id.reference,
+                            event_key=f'hold/{held.id}')
+                        activity(held.certificate_id,'hold')
+                quantity(unit, requested, event.certifiable)
         return super()._append(revision, prefix, rows)
 
 
@@ -292,6 +310,8 @@ class Certificate(models.Model):
             if self.reversal:
                 c._audit_finance('recertification hold', line=self.line_ids, reason=self.evidence)
                 activity(self, 'hold', 'Review recertification hold')
+                for a in self.line_ids.reversal_source_id.billing_ids.filtered(lambda a: a.disposition == 'review'):
+                    activity(c, f'credit {a.id}')
                 self.line_ids.reversal_source_id.certificate_id._remind()
             self._remind()
         return True
