@@ -87,7 +87,8 @@ class Control(models.Model):
             result.append(dict(key=k, label=LABELS[k], value=format_amount(self.env, val, cur)))
         for k, title in [('certified_amount','Financial certification'), ('net_amount','Financial billing')]:
             pct = formatLang(self.env, 100*values[k]/base, digits=2)+'%' if base else 'Not applicable'
-            result.append(dict(key=k, label=title, value=pct))
+            result.append(dict(key='certification_percent' if k=='certified_amount' else 'billing_percent',
+                               label=title, value=pct))
         return result
 
     @api.model

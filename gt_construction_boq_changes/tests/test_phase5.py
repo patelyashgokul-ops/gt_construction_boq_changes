@@ -369,6 +369,7 @@ class TestBalanceChanges(test_phase3.VariationCase):
             response = manager.control_center(filters)
             self.assertEqual(response['warning'],0)
             values = {m['key']:m['value'] for m in response['metrics']}
+            self.assertEqual(len(values),len(response['metrics']))
             from odoo.tools import format_amount
             for name,value in expected.items():
                 self.assertEqual(values[name],format_amount(manager.env,value,self.c.currency_id))
