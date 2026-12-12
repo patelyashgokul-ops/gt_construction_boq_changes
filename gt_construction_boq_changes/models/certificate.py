@@ -30,7 +30,7 @@ def window(record):
 def activity(record, key, title=None, group='manager', user=None):
     rec = record.sudo()
     prefix = f'BOQ {key} / '
-    existing = rec.activity_ids.filtered(lambda a: (a.summary or '').startswith(prefix))
+    existing = rec.activity_ids.filtered(lambda a: a.automated and (a.summary or '').startswith(prefix))
     if not title:
         existing.unlink()
         return
@@ -434,3 +434,4 @@ class CertificateLine(models.Model):
             l.status = ' '.join(k for k, v in dict(available=l.available_qty > 0, partial=l.net_qty and l.available_qty,
                 billed=l.active_segment and l.net_qty == l.quantity, pending=l.reserved_qty, hold=l.held_qty,
                 exception=min(l.net_qty,l.net_amount,l.available_qty,l.available_amount)<0).items() if v)
+

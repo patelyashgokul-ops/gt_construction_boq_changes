@@ -237,7 +237,7 @@ class Variation(models.Model):
     def _activity(self, title, preparer=False):
         self.ensure_one()
         v = self.sudo()
-        existing = v.activity_ids.filtered(lambda a: (a.summary or '').startswith('BOQ variation / '))
+        existing = v.activity_ids.filtered(lambda a: a.automated and (a.summary or '').startswith('BOQ variation / '))
         if not title:
             existing.unlink()
             return
@@ -419,11 +419,11 @@ class Variation(models.Model):
         self._fresh()
         return self._notify_clients()
 
-    def _notify_clients(self):
+    def _notify_clients(self, template_name='client_mail'):
         clients = self.contract_id.sudo().client_ids.filtered(lambda g: g._eligible() and g.partner_id.email)
         if not clients:
             raise ValidationError('Grant permission to an active client contact with email.')
-        template = self.env.ref(PREFIX + 'client_mail').sudo()
+        template = self.env.ref(PREFIX + template_name).sudo()
         for grant in clients:
             mail = template.send_mail(self.id, force_send=False, raise_exception=True,
                 email_values={'email_to': grant.partner_id.email, 'auto_delete': False})
@@ -522,3 +522,5 @@ class ReviewChanges(models.Model):
             super(Variation, v).write({'stale': True})
             v._record('stale')
             v._activity('Stale proposal requires review')
+
+

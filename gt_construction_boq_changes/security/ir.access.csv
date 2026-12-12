@@ -51,3 +51,4 @@ finance_finance_wizard_surveyor,finance_wizard surveyor,model_gt_boq_finance_wiz
 finance_finance_entry_manager,finance_entry manager,model_gt_boq_finance_entry,group_manager,crud,
 finance_finance_entry_billing,finance_entry billing,model_gt_boq_finance_entry,group_billing,crud,
 finance_finance_entry_surveyor,finance_entry surveyor,model_gt_boq_finance_entry,group_surveyor,crud,
+reminder_admin,Review schedules,model_gt_boq_reminder,group_admin,cru,

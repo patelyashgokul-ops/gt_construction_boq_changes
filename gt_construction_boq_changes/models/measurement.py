@@ -323,7 +323,7 @@ class Measurement(models.Model):
     def _activities(self, obligation=None):
         """Only module-owned activities; never clear unrelated user activities."""
         for m in self:
-            existing = m.activity_ids.filtered(lambda a: (a.summary or '').startswith('BOQ measurement: '))
+            existing = m.activity_ids.filtered(lambda a: a.automated and (a.summary or '').startswith('BOQ measurement: '))
             summary = 'BOQ measurement: ' + obligation if obligation else None
             if not obligation:
                 existing.unlink()
@@ -734,3 +734,4 @@ class MeasurementAudit(models.Model):
     _inherit = 'gt.boq.evidence'
 
     measurement_id = fields.Many2one('gt.boq.measurement', ondelete='restrict', index=True, readonly=True)
+

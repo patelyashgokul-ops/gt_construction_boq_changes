@@ -42,6 +42,9 @@ class FollowUp(models.Model):
             v.last_reminder = logs.filtered(lambda l:l.operation=='reminder').sorted('id',reverse=True)[:1].occurred_at
             v.waiting_days = (fields.Date.today()-v.sent_at.date()).days if v.sent_at else 0
 
+    def action_remind_current(self):
+        return self.action_client_reminder(self.env.context.get('review_version'))
+
     def action_client_reminder(self, version):
         self._manager(['awaiting_client'])
         if version != self.proposal_version:
@@ -120,7 +123,7 @@ class Reminder(models.Model):
 
     def _review(self, r):
         c = r.contract_id
-        c._lock()
+        c.lock_for_update()
         r.invalidate_recordset()
         name,state,_ = RULES[self.category]
         if r.company_id != self.company_id or (state and r.state!=state):
@@ -191,3 +194,4 @@ class Reminder(models.Model):
             r._queue_reminder(self)
             changed = True
         return changed
+

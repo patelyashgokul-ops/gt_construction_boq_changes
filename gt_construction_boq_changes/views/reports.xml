@@ -1,0 +1,133 @@
+<odoo>
+  <template id="statement">
+    <t t-call="web.html_container">
+      <t t-foreach="pages" t-as="p">
+        <t t-set="company" t-value="p['company']"/>
+        <t t-set="o" t-value="p['record']"/>
+        <t t-call="web.external_layout">
+          <div class="page boq-paper">
+            <style>
+            .boq-paper {color:#172e4d;font-size:12px;word-wrap:break-word}
+            .boq-paper h2 {font-size:23px;color:#163762;border-top:3px solid #295cc9;padding-top:12px}
+            .boq-paper h4 {font-size:15px;margin-top:16px;page-break-after:avoid}
+            .boq-paper table {width:100%;table-layout:fixed;border-collapse:collapse}
+            .boq-paper thead {display:table-header-group}
+            .boq-paper th {background:#e7effa}
+            .boq-paper tr {page-break-inside:avoid}
+            .boq-paper td,.boq-paper th {padding:6px;border-bottom:1px solid #dae2ee;vertical-align:top;white-space:pre-line}
+            .boq-paper td:last-child,.boq-paper th:last-child {text-align:right}
+            </style>
+            <h2 t-out="p['title']"/>
+            <strong t-out="p['header']"/>
+            <p t-foreach="p['notes']" t-as="note" t-out="note"/>
+            <t t-foreach="p['tables']" t-as="table">
+              <h4 t-out="table[0]"/>
+              <table>
+                <thead><tr><th t-foreach="table[1]" t-as="heading" t-out="heading"/></tr></thead>
+                <tbody><tr t-foreach="table[2]" t-as="row">
+                  <td t-foreach="row" t-as="cell" t-out="cell"/>
+                </tr></tbody>
+              </table>
+            </t>
+          </div>
+        </t>
+      </t>
+    </t>
+  </template>
+  <template id="print_original"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_original" model="ir.actions.report">
+    <field name="name">Original Contract BOQ</field>
+    <field name="model">gt.boq.contract</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_original</field>
+    <field name="binding_model_id" ref="model_gt_boq_contract"/>
+  </record>
+  <template id="print_revised"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_revised" model="ir.actions.report">
+    <field name="name">Current Revised BOQ</field>
+    <field name="model">gt.boq.contract</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_revised</field>
+    <field name="binding_model_id" ref="model_gt_boq_contract"/>
+  </record>
+  <template id="print_history"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_history" model="ir.actions.report">
+    <field name="name">Approved BOQ Revision</field>
+    <field name="model">gt.boq.revision</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_history</field>
+    <field name="binding_model_id" ref="model_gt_boq_revision"/>
+  </record>
+  <template id="print_comparison"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_comparison" model="ir.actions.report">
+    <field name="name">BOQ Revision Comparison</field>
+    <field name="model">gt.boq.compare</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_comparison</field>
+    
+  </record>
+  <template id="print_measurement"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_measurement" model="ir.actions.report">
+    <field name="name">Site Measurement Sheet</field>
+    <field name="model">gt.boq.measurement</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_measurement</field>
+    <field name="binding_model_id" ref="model_gt_boq_measurement"/>
+  </record>
+  <template id="print_variation"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_variation" model="ir.actions.report">
+    <field name="name">Variation Order</field>
+    <field name="model">gt.boq.variation</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_variation</field>
+    <field name="binding_model_id" ref="model_gt_boq_variation"/>
+  </record>
+  <template id="print_certificate"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_certificate" model="ir.actions.report">
+    <field name="name">Progress Certificate</field>
+    <field name="model">gt.boq.certificate</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_certificate</field>
+    <field name="binding_model_id" ref="model_gt_boq_certificate"/>
+  </record>
+  <template id="print_running"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_running" model="ir.actions.report">
+    <field name="name">Running Account Billing Statement</field>
+    <field name="model">gt.boq.contract</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_running</field>
+    <field name="binding_model_id" ref="model_gt_boq_contract"/>
+  </record>
+  <template id="print_unbilled"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_unbilled" model="ir.actions.report">
+    <field name="name">Certified-but-Unbilled Statement</field>
+    <field name="model">gt.boq.contract</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_unbilled</field>
+    <field name="binding_model_id" ref="model_gt_boq_contract"/>
+  </record>
+  <template id="print_excess"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_excess" model="ir.actions.report">
+    <field name="name">Excess Measurement Statement</field>
+    <field name="model">gt.boq.contract</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_excess</field>
+    <field name="binding_model_id" ref="model_gt_boq_contract"/>
+  </record>
+  <template id="print_summary"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_summary" model="ir.actions.report">
+    <field name="name">Contract Financial Summary</field>
+    <field name="model">gt.boq.contract</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_summary</field>
+    <field name="binding_model_id" ref="model_gt_boq_contract"/>
+  </record>
+  <template id="print_customer"><t t-call="gt_construction_boq_changes.statement"/></template>
+  <record id="pdf_customer" model="ir.actions.report">
+    <field name="name">Client Variation Order</field>
+    <field name="model">gt.boq.variation</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_construction_boq_changes.print_customer</field>
+    
+  </record>
+</odoo>
