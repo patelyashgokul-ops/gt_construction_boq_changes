@@ -78,6 +78,13 @@ class Contract(models.Model):
             c.certification_percent = c.certified_amount * ratio
             c.billing_percent = c.net_amount * ratio
 
+    def action_breakdown(self):
+        self.ensure_one()
+        self.check_access('read')
+        view = self.env.ref('gt_construction_boq_changes.p4_breakdown')
+        return dict(type='ir.actions.act_window', name='Untaxed certification and billing',
+                    res_model=self._name, res_id=self.id, views=[(view.id,'form')], target='new')
+
     def action_dedicate(self):
         self.ensure_one()
         role(self.env, 'manager')

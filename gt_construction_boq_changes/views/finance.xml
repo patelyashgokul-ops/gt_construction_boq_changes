@@ -504,6 +504,18 @@
       </form>
     </field>
   </record>
+  <record id="p4_breakdown" model="ir.ui.view">
+    <field name="name">BOQ billing breakdown</field>
+    <field name="model">gt.boq.contract</field>
+    <field name="priority">200</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <h2><field name="name"/></h2>
+        <field name="financial_breakdown" nolabel="1"/>
+        <footer><button special="cancel" string="Close"/></footer>
+      </form>
+    </field>
+  </record>
   <record id="p4_contract" model="ir.ui.view">
     <field name="name">p4_contract</field>
     <field name="model">gt.boq.contract</field>
@@ -539,6 +551,7 @@
               <field name="billing_percent" widget="progressbar"/>
             </group>
           </group>
+          <button name="action_breakdown" type="object" string="Breakdown by section, work item, rate and certificate"/>
           <field name="segment_ids">
             <list create="0" edit="0" delete="0">
               <field name="certificate_id"/>

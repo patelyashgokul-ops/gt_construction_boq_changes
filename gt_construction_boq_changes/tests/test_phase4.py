@@ -274,6 +274,10 @@ class TestFinance(VariationCase):
         self.setup_contract()
         e=self.measure(1).line_ids.allocation_ids
         for name,user in self.users.items():
+            menus=self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
+            self.assertIn(self.env.ref(P+'menu_fin_all').id,menus)
+            self.assertEqual(self.env.ref(P+'menu_fin_invoice').id in menus,name=='billing')
+            self.assertEqual(self.env.ref(P+'menu_fin_certify').id in menus,name in ('admin','surveyor'))
             for model in ('certificate','certificate.line','billing.allocation','billing.exception'):
                 obj=self.model(model,name)
                 for kind in ('list','form','search'):
@@ -293,15 +297,23 @@ class TestFinance(VariationCase):
         self.assertEqual(wiz.entry_ids.event_id,e)
         self.assertEqual(wiz.entry_ids.quantity,0)
         wiz.entry_ids.quantity=1
+        self.assertEqual(wiz.entry_ids.estimate,6500)
         wiz.confirmed=True
         cert=self.model('certificate').browse(wiz.action_confirm()['res_id'])
         cert.action_submit()
         self.wiz('approved',certificate_id=cert.id).action_confirm()
         inv=self.bill((cert.line_ids,1))
+        self.assertEqual(inv.action_boq_sources()['domain'],[('id','in',cert.ids)])
+        self.denied(inv.with_user(self.outsider).action_boq_sources)
         self.assertIn('boq_allocation_ids',inv.get_view(view_type='form')['arch'])
         self.assertEqual(self.model('certificate.line').search_count([('id','=',cert.line_ids.id),('status','=','pending')]),1)
         inv.action_post()
         self.assertEqual(cert.line_ids.status,'billed')
+        detail=self.c.action_breakdown()
+        self.assertEqual(detail['views'][0][0],self.env.ref(P+'p4_breakdown').id)
+        self.assertIn(cert.name,self.c.financial_breakdown)
+        self.assertIn('Rate tranche',self.c.financial_breakdown)
+        self.assertEqual(self.c.financial_breakdown.count('<table'),4)
 
     def test_sale_order(self):
         self.users['surveyor'].group_ids += self.env.ref('sales_team.group_sale_salesman')
