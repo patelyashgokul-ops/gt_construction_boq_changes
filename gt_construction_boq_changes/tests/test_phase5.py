@@ -332,6 +332,9 @@ class TestControl(test_phase3.VariationCase, HttpCase):
         from playwright.sync_api import sync_playwright
 
         base = self.base_url()
+        evidence = Path(__file__).resolve().parents[1]/'.test'
+        evidence.mkdir(exist_ok=True)
+
         def visit(user, action, record=None):
             self.authenticate(user.login, user.login)
             url = '/odoo/action-%s' % self.env.ref(P+action).id if not action.startswith('/') else action
@@ -399,8 +402,11 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             page.locator('button[name="%s"]' % self.env.ref(P+'fin_invoice').id).first.click()
             modal = page.locator('.modal')
             modal.locator('[name=journal_id] input').fill(self.journal.name)
-            modal.locator('.o-autocomplete--dropdown-item').first.click()
-            modal.locator('button[name=action_load]').click()
+            modal.locator('[role=option]:not(.o_loading)').filter(has_text=self.journal.name).first.click()
+            page.screenshot(path=evidence/'p5_invoice_wizard.png')
+            with page.expect_response(lambda r:'/call_button/gt.boq.finance.wizard/action_load' in r.url) as load:
+                modal.locator('button[name=action_load]').click()
+            self.assertNotIn('error',load.value.json())
             cell = modal.locator('td[name=quantity]').first
             cell.click()
             cell.locator('input').fill('20')
@@ -427,6 +433,7 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             root = page.locator('.o_boq_center')
             root.locator('article details').first.wait_for(state='attached')
             self.assertTrue(root.evaluate('e => e.scrollWidth <= e.clientWidth + 2'))
+            page.screenshot(path=evidence/'p5_tablet.png')
             search = root.locator('input[type=search]')
             search.fill('NO_MATCH_097')
             search.press('Tab')
