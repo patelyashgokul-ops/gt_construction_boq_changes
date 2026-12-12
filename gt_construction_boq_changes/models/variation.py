@@ -146,7 +146,7 @@ class Variation(models.Model):
     requested_by_id = fields.Many2one('res.users', readonly=True, required=True, ondelete='restrict')
     responsible_user_id = fields.Many2one(related='contract_id.manager_id')
     state = fields.Selection([(k, k.replace('_', ' ').title()) for k in
-        ('draft', *PENDING, 'approved', 'rejected', 'cancelled')], readonly=True, required=True, index=True)
+        ('draft', *PENDING, 'approved', 'rejected', 'cancelled')], default='draft', readonly=True, required=True, index=True)
     stale = fields.Boolean(readonly=True)
     line_ids = fields.One2many('gt.boq.variation.line', 'variation_id')
     internal_ids = fields.Many2many('ir.attachment', 'gt_boq_internal_file_rel', string='Internal evidence')

@@ -321,6 +321,46 @@ class TestCommercial(VariationCase):
         self.decide(v)
         self.assertEqual(self.c.revised_amount, 3251000)
 
+    def test_p3_t68_dataset(self):
+        start = time.perf_counter()
+        self.c = self.contract()
+        section = self.section(self.c)
+        items = self.model('item').create([dict(contract_id=self.c.id, section_id=section.id,
+            code=f'W{n:04}', name=f'Concrete {n}', product_id=self.product.id, uom_id=self.unit.id,
+            quantity=10, unit_rate=100) for n in range(500)])
+        self.approve(self.c)
+        self.w = self.c.work_item_ids[0]
+        self.grant = self.model('client', 'manager').create(dict(contract_id=self.c.id, user_id=self.client.id))
+        admin = self.users['admin']
+        admin.company_ids += self.company2
+        project = self.env['project.project'].create(dict(name='P3 second project', company_id=self.company2.id,
+            privacy_visibility='employees', partner_id=self.partner.id))
+        other = self.model('contract', 'admin').with_company(self.company2).create(dict(
+            name='P3 second contract', partner_id=self.partner.id, project_id=project.id,
+            contract_date='2026-01-01', start_date='2026-02-01', expected_end_date='2026-12-31'))
+        self.assertNotEqual(other.company_id, self.c.company_id)
+        sheets = self.model('measurement', 'engineer').create([dict(contract_id=self.c.id,
+            location_description=f'Floor {n}', evidence_reference=f'Site {n}') for n in range(10)])
+        lines = self.model('measurement.line', 'engineer').create([dict(measurement_id=m.id,
+            boq_item_id=i.id, current_quantity=12 if m == sheets[0] else 1) for m in sheets for i in items])
+        self.assertEqual(len(lines), 5000)
+        self.approve_measurement(sheets[0])
+        before = time.perf_counter()
+        self.accept(q=1, rate=120)
+        self.accept(q=3, rate=130)
+        elapsed = time.perf_counter() - before
+        self.assertEqual(self.w.tranche_ids.mapped('allocated'), [10, 1, 1])
+        self.assertEqual(self.c.revised_amount, 500510)
+        self.assertEqual(len(self.c.revision_ids.line_ids), 1500)
+        self.env.invalidate_all()
+        batch = time.perf_counter()
+        count = self.cr.sql_log_count
+        self.c.work_item_ids._reconcile()
+        self.assertEqual(sum(self.c.work_item_ids.mapped('excess_quantity')), 998)
+        _logger.info('P3 PERFORMANCE: 500 work items, 5000 lines, 2 companies, 2 projects, 3 revisions, '
+                     '2 changes %.3fs, reconciliation %.3fs (%s queries), total %.3fs',
+                     elapsed, time.perf_counter() - batch, self.cr.sql_log_count - count, time.perf_counter() - start)
+
 
 @tagged('post_install', '-at_install')
 class TestPortal(VariationCase, HttpCase):

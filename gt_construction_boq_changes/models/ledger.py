@@ -4,7 +4,6 @@ import hashlib
 import json
 import logging
 import math
-from collections import defaultdict
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
@@ -272,7 +271,7 @@ class Allocation(models.Model):
     work_item_id = fields.Many2one('gt.boq.work.item', required=True, index=True, ondelete='restrict')
     tranche_id = fields.Many2one('gt.boq.rate.tranche', index=True, ondelete='restrict')
     rate = fields.Float(related='tranche_id.rate')
-    origin_revision_id = fields.Many2one(related='tranche_id.revision_id')
+    origin_revision_id = fields.Many2one(related='tranche_id.revision_id', string='Rate origin')
     origin_variation_id = fields.Many2one(related='tranche_id.variation_id')
     source_id = fields.Many2one('gt.boq.measurement.line', index=True, ondelete='restrict')
     correction_id = fields.Many2one('gt.boq.measurement.line', index=True, ondelete='restrict')
