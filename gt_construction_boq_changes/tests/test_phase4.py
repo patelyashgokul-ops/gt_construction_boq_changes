@@ -482,6 +482,57 @@ class TestFinance(VariationCase):
         inv.button_draft()
         inv.button_cancel()
 
+    def test_two_company_billing(self):
+        def cycle(rate):
+            self.setup_contract(10, rate)
+            sheet = self.measurement(self.c, self.i, 8)
+            attachment = self.env['ir.attachment'].with_user(self.users['engineer']).create(
+                dict(res_model=sheet._name, res_id=sheet.id, name='Site.txt', raw=b'Site record'))
+            self.approve_measurement(sheet)
+            change = self.accept(q=1, rate=rate)
+            cert = self.certify((sheet.line_ids.allocation_ids, 8))
+            invoice = self.bill((cert.line_ids, 6))
+            invoice.action_post()
+            refund = self.bill((cert.line_ids, 1), source=invoice)
+            refund.action_post()
+            self.balances(8*rate, 6*rate, rate, 5*rate, 0, rate, 2*rate)
+            rule = self.model('reminder','admin').create(dict(category='Verification', days=0))
+            self.assertEqual(invoice.company_id, self.env.company)
+            self.assertEqual(refund.journal_id, self.journal)
+            return self.c, change, sheet, cert, invoice, refund, rule, attachment
+
+        first = cycle(100)
+        client = self.client
+        original = self.env
+        self.addCleanup(setattr, self, 'env', original)
+        for user in self.users.values():
+            user.company_ids += self.company2
+        self.env = original(context=dict(original.context, allowed_company_ids=self.company2.ids))
+        self.journal = setup_chart(self.env)
+        self.env.company.email = 'other-site@example.invalid'
+        self.partner = self.env['res.partner'].create(dict(name='Eastbank', is_company=True))
+        self.project = self.env['project.project'].create(dict(name='Eastbank Wharf',
+            company_id=self.company2.id, partner_id=self.partner.id, privacy_visibility='employees'))
+        self.client = test_phase3.portal_user(self.env, self.partner, 'gt097_eastbank', self.company2)
+        self.product = self.env['product.product'].create(dict(name='Eastbank service',
+            type='service', sale_ok=True, uom_id=self.unit.id))
+        second = cycle(200)
+        for local, remote, company, contact in (
+                (first, second, self.company, client), (second, first, self.company2, self.client)):
+            env = original(user=self.users['admin'], context={'allowed_company_ids': company.ids})
+            for own, other in zip(local[:4], remote[:4]):
+                model = env[own._name]
+                self.assertEqual(model.search([('id', 'in', [own.id, other.id])]).ids, own.ids)
+                self.denied(lambda: other.with_env(env).read())
+            self.denied(lambda: remote[6].with_env(env).read())
+            self.denied(lambda: remote[7].with_env(env).read(['raw']))
+            for move in remote[4:6]:
+                self.denied(lambda: move.with_env(env(user=self.users['billing'])).read())
+            self.denied(lambda: env['gt.boq.contract'].control_center({'id':str(remote[0].id)}))
+            portal = env(user=contact)['gt.boq.variation']
+            self.assertFalse(portal._portal_records(remote[1].id))
+            self.assertEqual(portal._portal_records(local[1].id).ids, local[1].ids)
+
     def test_whole_currency_and_lock_date(self):
         whole = self.env['res.currency'].create(dict(name='Z97', symbol='Z', rounding=1))
         self.setup_contract(3, 101, currency_id=whole.id)
