@@ -482,6 +482,29 @@ class TestFinance(VariationCase):
         inv.button_draft()
         inv.button_cancel()
 
+    def test_whole_currency_and_lock_date(self):
+        whole = self.env['res.currency'].create(dict(name='Z97', symbol='Z', rounding=1))
+        self.setup_contract(3, 101, currency_id=whole.id)
+        self.product.taxes_id = False
+        event = self.measure(3).line_ids.allocation_ids
+        line = self.certify((event, 3)).line_ids
+        self.company.sale_lock_date = '2026-07-01'
+        invoice = self.bill((line, 3))
+        invoice.action_post()
+        self.assertGreater(invoice.date, self.company.sale_lock_date)
+        self.assertEqual(invoice.amount_untaxed, 303)
+        self.assertTrue(self.company.currency_id.is_zero(sum(invoice.line_ids.mapped('balance'))))
+        refunds = []
+        for qty in (0.5, 0.5, 2):
+            credit = self.bill((line, qty), source=invoice)
+            credit.action_post()
+            self.assertGreater(credit.date, self.company.sale_lock_date)
+            refunds.append(credit.amount_untaxed)
+            self.assertEqual(self.c.available_amount, 0)
+        self.assertEqual(sum(refunds), 303)
+        self.balances(303, 303, 303, 0, 0, 303, 0)
+        self.denied(lambda: self.bill((line, 1), source=invoice))
+
     def test_currency(self):
         self.setup_contract(3,10.01,currency_id=self.currency.id)
         e=self.measure(3).line_ids.allocation_ids
