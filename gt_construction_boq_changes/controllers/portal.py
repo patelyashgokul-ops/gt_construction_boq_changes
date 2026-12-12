@@ -83,6 +83,6 @@ class ConstructionPortal(CustomerPortal):
         a = v.shared_ids.filtered(lambda f: f.id == file_id)
         if not a or reviewed.get(file_id) != a.checksum or a.res_model != v._name or a.res_id != v.id:
             return request.not_found()
-        return request.make_response(a.raw, headers=[('Content-Type', 'application/octet-stream'),
+        return request.make_response(a.raw.content, headers=[('Content-Type', 'application/octet-stream'),
             ('Content-Disposition', content_disposition(a.name)), ('X-Content-Type-Options', 'nosniff'),
             ('Cache-Control', 'private, no-store'), ('Content-Security-Policy', "default-src 'none'")])

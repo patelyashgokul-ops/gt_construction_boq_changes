@@ -510,10 +510,13 @@ class Variation(models.Model):
 class ReviewChanges(models.Model):
     _inherit = 'gt.boq.contract'
 
-    def _stale(self, items=None):
+    def _stale(self, items=None, omissions_only=False):
         domain = [('contract_id', '=', self.id), ('state', 'in', PENDING), ('stale', '=', False)]
         if items is not None:
-            domain.append(('line_ids.work_item_id', 'in', items.ids))
+            lines = [('work_item_id', 'in', items.ids)]
+            if omissions_only:
+                lines.append(('change_type', '=', 'omit'))
+            domain.append(('line_ids', 'any', lines))
         for v in self.env['gt.boq.variation'].sudo().search(domain):
             super(Variation, v).write({'stale': True})
             v._record('stale')

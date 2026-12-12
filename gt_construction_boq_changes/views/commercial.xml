@@ -194,5 +194,12 @@
   <menuitem id="menu_revision" name="BOQ Revisions" parent="menu_boq" sequence="60"/>
   <menuitem id="menu_current" parent="menu_revision" action="action_work" sequence="1"/>
   <menuitem id="menu_history" parent="menu_revision" action="action_revisions" sequence="2"/>
-  <menuitem id="menu_work_excess" parent="menu_measurements" action="action_work" name="Commercial Work Items"/>
+  <record id="action_live_excess" model="ir.actions.act_window">
+    <field name="name">Excess Measurements</field>
+    <field name="res_model">gt.boq.work.item</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('excess_quantity','&gt;',0)]</field>
+  </record>
+  <menuitem id="menu_excess_measurements" parent="menu_measurements" action="action_live_excess" name="Excess Measurements"/>
+  <menuitem id="menu_original_excess" parent="menu_measurements" action="action_excess_items" name="Original Item Progress"/>
 </odoo>

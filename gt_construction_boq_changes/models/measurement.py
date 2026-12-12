@@ -369,6 +369,8 @@ class Measurement(models.Model):
         self._validate(complete=True)
         self._transition({'draft'}, 'submitted', ('engineer', 'surveyor'), 'Submitted with measurement evidence')
         super().write({'submitted_by_id': self.env.uid, 'submitted_at': fields.Datetime.now()})
+        for sheet in self:
+            sheet.contract_id._stale(sheet.line_ids.work_item_id, omissions_only=True)
         self._activities('Verification required')
         return True
 
