@@ -139,7 +139,7 @@ class CorrectionWizard(models.TransientModel):
     original_quantity = fields.Float(related='source_line_id.approved_quantity_snapshot', compute_sudo=False, digits='Product Unit')
     corrected_quantity = fields.Float(compute='_compute_remaining', digits='Product Unit')
     remaining_quantity = fields.Float(compute='_compute_remaining', digits='Product Unit')
-    correction_quantity = fields.Float(required=True, digits='Product Unit')
+    correction_quantity = fields.Float(required=True, default=0.0, digits='Product Unit')
     # The native binary widget needs a persisted transient ID before upload.
     # Require the reason in the form and action, allowing an incomplete dialog.
     reason = fields.Text()
