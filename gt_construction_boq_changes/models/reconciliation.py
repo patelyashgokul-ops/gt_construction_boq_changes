@@ -4,7 +4,8 @@ from odoo.exceptions import UserError
 
 from .boq import role
 from .certificate import activity, require
-from .ledger import CommercialContract, Frozen
+from .ledger import Frozen
+from .commercial_ui import ContractSummary
 
 
 class Contract(models.Model):
@@ -13,7 +14,7 @@ class Contract(models.Model):
     dedication_ids = fields.One2many('gt.boq.dedication','contract_id', readonly=True)
     segment_ids = fields.One2many('gt.boq.certificate.line','contract_id', readonly=True)
     exception_ids = fields.One2many('gt.boq.billing.exception','contract_id', readonly=True)
-    _technical = CommercialContract._technical | {'dedication_ids','segment_ids','exception_ids'}
+    _technical = ContractSummary._technical | {'dedication_ids','segment_ids','exception_ids'}
     certified_amount = fields.Monetary(compute='_finance')
     reserved_amount = fields.Monetary(compute='_finance')
     posted_amount = fields.Monetary(compute='_finance')

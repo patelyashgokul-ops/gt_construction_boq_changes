@@ -107,3 +107,122 @@ class TestFinance(VariationCase):
         both = self.bill((l,1),*( (x,x.quantity) for x in second.line_ids))
         self.assertEqual(both.amount_untaxed,796500)
         self.assertEqual(len(both.boq_allocation_ids),3)
+
+    def test_controls(self):
+        self.setup_contract()
+        m = self.measure(530)
+        e,excess = m.line_ids.allocation_ids
+        for q in (0,-1,float('inf'),float('nan'),501):
+            self.denied(lambda:self.prepare((e,q)))
+        self.denied(lambda:self.prepare((excess,1)))
+        self.denied(lambda:self.prepare((e,1),(e,2)))
+        self.denied(self.wiz('certify',period_end='2026-01-01',entry_ids=[entry(e,2)]).action_confirm)
+        c = self.prepare((e,50),ref='PC-A',user='admin')
+        self.denied(lambda:self.prepare((e,1),ref=' pc-a '))
+        self.assertEqual(self.c.certified_amount,0)
+        self.denied(lambda:self.bill((c.line_ids,1)))
+        c.action_submit()
+        self.denied(self.wiz('approved','surveyor',certificate_id=c.id).action_confirm)
+        self.denied(self.wiz('approved','admin',certificate_id=c.id).action_confirm)
+        other = self.certify((e,10))
+        self.denied(self.wiz('approved',certificate_id=c.id).action_confirm)
+        self.wiz('draft',certificate_id=c.id).action_confirm()
+        c.action_submit()
+        self.wiz('approved',certificate_id=c.id).action_confirm()
+        self.assertEqual(e.certifiable,440)
+        self.denied(lambda:self.prepare((e,441)))
+        for r in (c,c.line_ids,c.history_ids):
+            self.denied(r.unlink)
+            self.denied(r.copy)
+            self.denied(lambda:r.sudo().write({'contract_id':self.c.id}))
+            self.denied(lambda:r.with_user(self.outsider).read())
+        self.denied(lambda:c.write({'state':'draft'}))
+        self.denied(lambda:c.write({'line_ids':[Command.clear()]}))
+        self.denied(lambda:self.wiz('reverse',segment_id=other.line_ids.id).action_confirm())
+        previous=self.c
+        self.c=self.contract()
+        self.denied(lambda:self.prepare((e,1)))
+        self.c=previous
+        self.denied(lambda:self.wiz('invoice','surveyor').action_load())
+
+
+    def test_reversal(self):
+        self.setup_contract(10,10.005)
+        e = self.measure(10).line_ids.allocation_ids
+        first,second = self.certify((e,1)),self.certify((e,1))
+        self.assertEqual(self.c.certified_amount,20.01)
+        def reverse(cert):
+            result = self.wiz('reverse',segment_id=cert.line_ids.id).action_confirm()
+            r = self.model('certificate','manager').browse(result['res_id'])
+            r.action_submit()
+            self.wiz('approved','admin',certificate_id=r.id).action_confirm()
+            return r
+        self.denied(lambda:reverse(first))
+        move = self.bill((second.line_ids,1))
+        self.denied(lambda:reverse(second))
+        move.button_cancel()
+        r = reverse(second)
+        self.assertEqual((r.amount,e.held,e.certifiable),(-second.amount,1,8))
+        self.denied(lambda:reverse(second))
+        self.wiz('resolve',segment_id=r.line_ids.id).action_confirm()
+        self.assertEqual((e.held,e.certifiable),(0,9))
+        self.denied(self.wiz('resolve',segment_id=r.line_ids.id).action_confirm)
+
+    def test_rounding_and_credit(self):
+        self.setup_contract(6,10.005)
+        e=self.measure(6).line_ids.allocation_ids
+        x,y,z=[self.certify((e,q)) for q in (1,1,4)]
+        self.assertEqual(self.c.certified_amount,60.03)
+        adj=self.bill((y.line_ids,1))
+        self.assertEqual(adj.boq_allocation_ids.adjustment,-0.01)
+        self.denied(lambda:adj.boq_allocation_ids.rounding_line_id.write({'price_unit':10}))
+        adj.action_post()
+        l=z.line_ids
+        first=self.bill((l,1))
+        last=self.bill((l,3))
+        self.assertEqual(first.amount_untaxed+last.amount_untaxed,z.amount)
+        last.action_post()
+        a=self.bill((l,1),source=last)
+        self.denied(lambda:self.bill((l,3),source=last))
+        a.button_cancel()
+        a=self.bill((l,1),source=last)
+        a.action_post()
+        b=self.bill((l,2),source=last)
+        b.action_post()
+        self.assertEqual(last.boq_allocation_ids.refundable_amount,0)
+        self.assertEqual(l.held_amount,last.amount_untaxed)
+        self.assertEqual(l.available_qty,0)
+        self.wiz('dispute',allocation_id=a.boq_allocation_ids.id).action_confirm()
+        self.assertEqual(l.available_qty,0)
+        self.wiz('review',allocation_id=a.boq_allocation_ids.id).action_confirm()
+
+    def test_protection(self):
+        self.setup_contract()
+        e=self.measure(20).line_ids.allocation_ids
+        l=self.certify((e,10)).line_ids
+        m=self.bill((l,5))
+        for vals in ({'quantity':9},{'price_unit':1},{'discount':5}):
+            self.denied(lambda:m.invoice_line_ids.write(vals))
+        self.denied(lambda:m.write({'invoice_line_ids':[Command.create(dict(name='Extra',price_unit=10))]}))
+        self.denied(lambda:m.invoice_line_ids.copy())
+        self.denied(lambda:m.write({'boq_contract_id':False}))
+        self.denied(lambda:m.with_user(self.users['manager']).action_post())
+        self.assertEqual(l.reserved_qty,5)
+        self.denied(m.unlink)
+        self.denied(lambda:m.env['account.move'].create({'boq_contract_id':self.c.id}))
+        m.action_post()
+        self.denied(m.button_draft)
+        self.denied(m.button_cancel)
+        self.denied(lambda:m._reverse_moves())
+        self.denied(lambda:m.write({'state':'draft'}))
+        self.assertEqual(l.net_qty,5)
+        credit=self.bill((l,5),source=m)
+        credit.action_post()
+        c=self.c.with_user(self.users['manager'])
+        c.action_reconcile()
+        self.assertTrue(c.exception_ids.filtered(lambda x:not x.resolved))
+        self.wiz('release',allocation_id=credit.boq_allocation_ids.id).action_confirm()
+        c.action_reconcile()
+        self.assertFalse(c.exception_ids.filtered(lambda x:not x.resolved))
+        self.assertEqual(l.available_qty,10)
+

@@ -92,7 +92,8 @@ class Billing(models.Model):
         moves = self.env['account.move'].with_context({}).with_company(company)
         moves.check_access('create')
         customer = c.partner_id.with_company(company)
-        fiscal = moves.env['account.fiscal.position']._get_fiscal_position(customer)
+        fiscal = moves.env['account.fiscal.position']._get_fiscal_position(
+            customer, delivery=customer.browse(customer.address_get(['delivery'])['delivery']))
         if original:
             original.ensure_one()
             original.check_access('read')
