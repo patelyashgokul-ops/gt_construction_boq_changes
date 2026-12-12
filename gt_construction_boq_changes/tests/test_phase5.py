@@ -537,6 +537,44 @@ class TestBalanceChanges(test_phase3.VariationCase):
         self.wiz('release',allocation_id=credit.boq_allocation_ids.id).action_confirm()
         check({'available_amount':65000},{'Credit decisions · allocations':0,ready:1})
 
+    def test_report_refresh_and_roles(self):
+        self.journal = test_phase4.setup_chart(self.env)
+        self.users['billing'].group_ids += self.env.ref('account.group_account_invoice')
+        self.setup_contract()
+        initial = self.c.current_revision_id
+        sheet = self.measure(350)
+        second = self.measure(180)
+        self.accept()
+        self.accept('rate',20,7500,[(self.w.tranche_ids[-1],20)])
+        cert = self.certify((sheet.line_ids.allocation_ids,350))
+        a,b = second.line_ids.allocation_ids.filtered('allocated')
+        self.certify((a,100),(b,20))
+        invoice = self.bill((cert.line_ids,200))
+        invoice.action_post()
+        draft = self.bill((cert.line_ids,100))
+        credit = self.bill((cert.line_ids,20),source=invoice)
+        credit.action_post()
+        report = self.env['ir.actions.report'].with_user(self.users['manager'])
+        def approved_tables():
+            return [report._statement(k,k,r.with_user(self.users['manager']))['tables']
+                    for k,r in [('original',self.c),('history',initial)]]
+        frozen = approved_tables()
+        def check(amount):
+            for kind in ('summary','running','unbilled'):
+                ref = P+'pdf_'+kind
+                for who in ('manager','billing','admin'):
+                    html = report.with_user(self.users[who])._render_qweb_html(ref,self.c.ids)[0]
+                    self.assertIn(amount,html)
+                for user in [self.users[k] for k in ('surveyor','viewer','engineer')]+[
+                        self.outsider,self.client,self.other,self.env.ref('base.public_user')]:
+                    self.denied(lambda:report.with_user(user)._render_qweb_html(ref,self.c.ids))
+            self.assertEqual(frozen,approved_tables())
+        check(b'1,115,000')
+        self.wiz('release',allocation_id=credit.boq_allocation_ids.id).action_confirm()
+        check(b'1,245,000')
+        draft.button_cancel()
+        check(b'1,895,000')
+
     def test_recipient_check(self):
         self.setup_contract()
         rule = self.model('reminder','admin').create(dict(category='Variation approval',days=0,
