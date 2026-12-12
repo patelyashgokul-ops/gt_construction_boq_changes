@@ -78,10 +78,14 @@ class TestFinance(VariationCase):
         self.assertEqual(len(events),500)
         self.measurement_day=events[0].source_id.measurement_date
         pairs=[(e,5) for e in events]
+        tick = time.perf_counter()
         x=self.certify(*pairs)
         y=self.certify(*pairs)
+        _logger.info('P6 certification %.3fs', time.perf_counter()-tick)
         self.assertEqual(len(x.line_ids|y.line_ids),1000)
+        tick = time.perf_counter()
         inv=self.bill(*[(l,5) for l in x.line_ids])
+        _logger.info('P6 invoice %.3fs', time.perf_counter()-tick)
         self.assertEqual(len(inv.boq_allocation_ids),500)
         self.env.invalidate_all()
         tick=time.perf_counter()
@@ -91,8 +95,23 @@ class TestFinance(VariationCase):
                      time.perf_counter()-start,time.perf_counter()-tick,self.cr.sql_log_count-count)
 
         manager = self.c.with_user(self.users['manager'])
+        customer = self.env['res.partner'].create({'name': 'Southbank Development'})
+        project = self.env['project.project'].create(dict(name='Southbank', partner_id=customer.id,
+            company_id=self.company.id, privacy_visibility='employees'))
+        second = self.contract(partner_id=customer.id, project_id=project.id, currency_id=self.currency.id)
+        self.item(second)
+        self.approve(second)
+        revisions = manager.revision_ids.sorted('revision_number')
+        rule = self.model('reminder','admin').create(dict(category='Verification',days=0))
+        tick = time.perf_counter()
+        rule.sudo()._cron_reviews()
+        _logger.info('P6 reminder sweep %.3fs', time.perf_counter()-tick)
         for label,fn in [('dashboard',lambda:manager.control_center()),
                          ('filter',lambda:manager.control_center({'id':str(manager.id)})),
+                           ('form fields',lambda:manager.read(['name','item_ids','current_revision_id',
+                               'original_amount','revised_amount','available_amount'])),
+                           ('comparison',lambda:self.model('compare','manager').create(dict(
+                               contract_id=manager.id,before_id=revisions[0].id,after_id=revisions[-1].id)).comparison),
                          ('summary',lambda:self.env['ir.actions.report'].with_user(self.users['manager'])._render_qweb_html(P+'pdf_summary',manager.ids))]:
             self.env.invalidate_all()
             tick,count = time.perf_counter(),self.cr.sql_log_count
