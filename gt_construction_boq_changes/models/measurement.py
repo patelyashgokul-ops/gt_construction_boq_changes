@@ -4,6 +4,7 @@ import math
 
 from odoo import api, fields, models, Command
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import float_round
 
 from .boq import Contract, Evidence, normalize, reject, role
 
@@ -15,6 +16,19 @@ def canonical(value):
 class QuantityService(models.AbstractModel):
     _name = 'gt.boq.quantity.service'
     _description = 'Authoritative BOQ quantity resolver'
+
+    def _invalidate(self):
+        self.env['gt.boq.item'].invalidate_model([
+            'authorized_quantity', 'measured_quantity', 'pending_quantity', 'remaining_quantity',
+            'excess_quantity', 'projected_excess_quantity', 'physical_progress', 'progress_applicable',
+            'latest_measurement_date', 'quantity_status'])
+        self.env['gt.boq.measurement.line'].invalidate_model([
+            'original_quantity', 'authorized_quantity', 'previous_approved_quantity', 'projected_cumulative_quantity',
+            'remaining_authorized_quantity', 'excess_quantity', 'incremental_excess_quantity',
+            'excess_reduction_quantity', 'reference_unit_rate', 'indicative_value'])
+        self.env['gt.boq.measurement'].invalidate_model(['has_excess_quantity', 'excess_item_count'])
+        self.env['gt.boq.contract'].invalidate_model([
+            'measurement_count', 'pending_measurement_count', 'correction_count', 'excess_item_count'])
 
     def _authorization(self, items):
         """Phase 3 extension point: resolve effective approved quantity/rate by item.
@@ -47,11 +61,14 @@ class QuantityService(models.AbstractModel):
         return result
 
     def _calculate(self, authorized, previous, current, correction=False):
-        total = previous - current if correction else previous + current
-        excess = max(total - authorized, 0)
-        delta = excess - max(previous - authorized, 0)
+        digits = self.env['decimal.precision'].precision_get('Product Unit')
+        rounded = lambda q: float_round(q, precision_digits=digits)
+        previous = rounded(previous)
+        total = rounded(previous - current if correction else previous + current)
+        excess = rounded(max(total - authorized, 0))
+        delta = rounded(excess - max(previous - authorized, 0))
         return {'previous': previous, 'authorized': authorized, 'current': current,
-                'cumulative': total, 'remaining': max(authorized - total, 0),
+                'cumulative': total, 'remaining': rounded(max(authorized - total, 0)),
                 'excess': excess, 'incremental_excess': max(delta, 0),
                 'excess_reduction': max(-delta, 0)}
 
@@ -166,19 +183,34 @@ class Measurement(models.Model):
                 if not (m.evidence_reference or '').strip() and not attachments:
                     raise ValidationError('Attach supporting evidence or supply an external evidence reference.')
 
+    def _validate_input(self, vals):
+        try:
+            date, start, end = (fields.Date.to_date(vals.get(k)) for k in ('measurement_date', 'period_start', 'period_end'))
+        except (TypeError, ValueError):
+            raise ValidationError('Supply valid measurement and reporting dates.') from None
+        if not all((date, start, end)) or not start <= date <= end:
+            raise ValidationError('Measurement date must belong to a valid reporting period.')
+        if not (vals.get('name') or '').strip() or not (vals.get('location_description') or '').strip():
+            raise ValidationError('A name and descriptive site reference are required.')
+        if vals.get('measurement_type') not in ('standard', 'correction'):
+            raise ValidationError('Select a valid measurement type.')
+
     @api.model_create_multi
     def create(self, vals_list):
         role(self.env, 'engineer', 'surveyor')
-        defaults = self.default_get(['contract_id', 'measurement_type', 'location_description', 'correction_reason'])
+        defaults = self.default_get(['contract_id', 'measurement_type', 'location_description', 'correction_reason',
+                                     'measurement_date', 'period_start', 'period_end', 'name'])
         prepared = []
-        reject(self.env.context, {'default_' + f for f in self._technical})
+        reject(self.env.context, {'default_' + f for f in self._technical | self._review})
         contracts = self.env['gt.boq.contract'].browse(sorted({
             v.get('contract_id', defaults.get('contract_id')) for v in vals_list
             if v.get('contract_id', defaults.get('contract_id'))}))
         contracts._lock()
+        seen_external = set()
         for incoming in vals_list:
-            reject(incoming, self._technical)
+            reject(incoming, self._technical | self._review)
             vals = {**defaults, **incoming}
+            self._validate_input(vals)
             c = self.env['gt.boq.contract'].browse(vals.get('contract_id')).exists()
             if not c:
                 raise ValidationError('Select an authorized contract.')
@@ -196,11 +228,18 @@ class Measurement(models.Model):
                     'prefix': 'MEAS/%s/' % c.company_id.id, 'padding': 6})
             vals.update(reference=seq._next(), prepared_by_id=self.env.uid, state='draft')
             vals['external_reference'] = normalize(vals.get('external_reference')) or False
+            if vals['external_reference']:
+                key = (c.id, vals['external_reference'])
+                if key in seen_external or self.with_context(active_test=False).search_count([
+                        ('contract_id', '=', c.id), ('external_reference', '=', key[1])]):
+                    raise ValidationError('External measurement reference already exists for this contract.')
+                seen_external.add(key)
             prepared.append(vals)
         contracts.sudo()._touch_boq()
         records = super().create(prepared)
         records._validate()
         records.check_access('read')
+        self.env['gt.boq.quantity.service']._invalidate()
         return records
 
     def write(self, vals):
@@ -211,6 +250,8 @@ class Measurement(models.Model):
             raise AccessError('Historical measurements are immutable. Create a new sheet or correction.')
         if set(vals) <= self._review:
             role(self.env, 'surveyor', 'manager')
+            if {'approval_reference', 'excess_acknowledged'} & set(vals):
+                role(self.env, 'manager')
             if any(m.state not in ('submitted', 'verified') for m in self):
                 raise UserError('Review inputs may only be changed during review.')
         else:
@@ -218,10 +259,19 @@ class Measurement(models.Model):
         if 'contract_id' in vals and any(m.contract_id.id != vals['contract_id'] for m in self):
             raise AccessError('Measurements cannot be moved between contracts.')
         vals = dict(vals)
+        for m in self:
+            self._validate_input({**{k: m[k] for k in ('measurement_date', 'period_start', 'period_end',
+                'name', 'location_description', 'measurement_type')}, **vals})
         if 'external_reference' in vals:
             vals['external_reference'] = normalize(vals['external_reference']) or False
+            if vals['external_reference']:
+                for c in self.contract_id:
+                    if len(self.filtered(lambda m: m.contract_id == c)) > 1 or self.with_context(active_test=False).search_count([
+                            ('contract_id', '=', c.id), ('external_reference', '=', vals['external_reference']), ('id', 'not in', self.ids)]):
+                        raise ValidationError('External measurement reference already exists for this contract.')
         result = super().write(vals)
         self._validate()
+        self.env['gt.boq.quantity.service']._invalidate()
         return result
 
     def unlink(self):
@@ -250,8 +300,10 @@ class Measurement(models.Model):
         service = self.env['gt.boq.quantity.service']
         baseline = service._authorization(items)
         totals = service._totals(items)
-        return {str(l.id): service._calculate(baseline[l.boq_item_id.id]['quantity'], totals[l.boq_item_id.id],
-                   l.current_quantity, l.measurement_type == 'correction') for l in self.line_ids}
+        return {str(l.id): {**service._calculate(baseline[l.boq_item_id.id]['quantity'], totals[l.boq_item_id.id],
+                   l.current_quantity, l.measurement_type == 'correction'),
+                   'reference_rate': baseline[l.boq_item_id.id]['unit_rate'],
+                   'uom': baseline[l.boq_item_id.id]['uom']} for l in self.line_ids}
 
     def _event(self, operation, reason, snapshot=None):
         for m in self:
@@ -267,6 +319,7 @@ class Measurement(models.Model):
             existing = m.activity_ids.filtered(lambda a: (a.summary or '').startswith('BOQ measurement: '))
             summary = 'BOQ measurement: ' + obligation if obligation else None
             existing.filtered(lambda a: a.summary != summary).unlink()
+            existing = existing.exists()
             if not obligation:
                 continue
             users = m.prepared_by_id if obligation == 'Returned for correction' else m.contract_id.manager_id
@@ -287,6 +340,7 @@ class Measurement(models.Model):
         if any(m.state not in expected for m in self):
             raise UserError('Invalid measurement state transition.')
         super().write({'state': target})
+        self.env['gt.boq.quantity.service']._invalidate()
         self._event(target, reason)
         return True
 
@@ -308,6 +362,7 @@ class Measurement(models.Model):
         for m in self:
             super(Measurement, m).write({'verified_by_id': self.env.uid, 'verified_at': fields.Datetime.now(),
                                         'verification_snapshot': canonical(m._projection())})
+            m._event('verification_snapshot', m.review_notes, m._projection())
         self._activities('Approval required')
         return True
 
@@ -368,6 +423,7 @@ class Measurement(models.Model):
                 approved = {'approved_quantity_snapshot': l.current_quantity,
                     'approved_authorized_quantity_snapshot': q['authorized'], 'approved_previous_quantity_snapshot': q['previous'],
                     'approved_cumulative_quantity_snapshot': q['cumulative'], 'approved_excess_quantity_snapshot': q['excess'],
+                    'approved_reference_rate_snapshot': b['unit_rate'],
                     'approval_sequence': sequence}
                 super(MeasurementLine, l).write(approved)
                 line_snapshots.append({**q, 'line_id': l.id, 'item_id': l.boq_item_id.id, 'code': b['code'],
@@ -393,13 +449,12 @@ class Measurement(models.Model):
             if excess:
                 m._event('excess_acknowledged', 'Factual excess only; no commercial authorization', projection)
             m._activities('Approved excess requires commercial review' if excess else None)
-        self.env['gt.boq.item'].invalidate_model()
-        self.env['gt.boq.measurement.line'].invalidate_model()
-        self.invalidate_recordset(['has_excess_quantity', 'excess_item_count'])
+        self.env['gt.boq.quantity.service']._invalidate()
         return True
 
+    @api.depends_context('uid')
     def _compute_excess(self):
-        self.line_ids._compute_quantities()
+        self.line_ids.mapped('excess_quantity')
         for m in self:
             count = len(m.line_ids.filtered(lambda l: l.excess_quantity > 0))
             m.has_excess_quantity = bool(count)
@@ -468,12 +523,14 @@ class MeasurementLine(models.Model):
     approved_previous_quantity_snapshot = fields.Float(readonly=True, copy=False, digits='Product Unit')
     approved_cumulative_quantity_snapshot = fields.Float(readonly=True, copy=False, digits='Product Unit')
     approved_excess_quantity_snapshot = fields.Float(readonly=True, copy=False, digits='Product Unit')
+    approved_reference_rate_snapshot = fields.Monetary(readonly=True, copy=False)
     _item_unique = models.Constraint('UNIQUE(measurement_id, boq_item_id)', 'A BOQ item can appear only once per sheet.')
     _quantity_positive = models.Constraint("CHECK(current_quantity > 0 AND current_quantity < 'Infinity'::float8)",
                                           'Measurement quantity must be strictly positive and finite.')
     _editable = {'measurement_id', 'boq_item_id', 'current_quantity', 'work_location', 'measurement_method',
                  'correction_source_line_id', 'evidence_notes'}
 
+    @api.depends_context('uid')
     def _compute_quantities(self):
         items = self.boq_item_id
         service = self.env['gt.boq.quantity.service']
@@ -499,7 +556,7 @@ class MeasurementLine(models.Model):
             l.excess_quantity = q['excess']
             l.incremental_excess_quantity = q['incremental_excess']
             l.excess_reduction_quantity = q['excess_reduction']
-            l.reference_unit_rate = b.get('unit_rate', 0)
+            l.reference_unit_rate = l.approved_reference_rate_snapshot if approved else b.get('unit_rate', 0)
             capacity = max(min(q['cumulative'], q['authorized']) - min(q['previous'], q['authorized']), 0)
             l.indicative_value = capacity * l.reference_unit_rate
 
@@ -540,21 +597,38 @@ class MeasurementLine(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         reject(self.env.context, {'default_' + f for f in self._fields if f not in self._editable})
-        defaults = self.default_get(['measurement_id'])
+        defaults = self.default_get(['measurement_id', 'boq_item_id', 'current_quantity'])
         prepared = [{**defaults, **v} for v in vals_list]
         parents = self.env['gt.boq.measurement'].browse(sorted({v.get('measurement_id') for v in prepared if v.get('measurement_id')}))
         parents._draft()
         items = self.env['gt.boq.item'].browse(sorted({v.get('boq_item_id') for v in prepared if v.get('boq_item_id')}))
         baseline = self.env['gt.boq.quantity.service']._authorization(items)
+        seen = {(l.measurement_id.id, l.boq_item_id.id) for l in parents.line_ids}
         for vals in prepared:
             reject(vals, set(self._fields) - self._editable)
             item = self.env['gt.boq.item'].browse(vals.get('boq_item_id'))
             if not item or not vals.get('measurement_id'):
                 raise ValidationError('Measurement sheet and approved BOQ item are required.')
+            key = (vals['measurement_id'], item.id)
+            if key in seen:
+                raise ValidationError('A BOQ item can appear only once per measurement sheet.')
+            seen.add(key)
+            self._validate_numeric(vals.get('current_quantity', 0), item.uom_id)
             vals['description'] = baseline[item.id]['description'] or baseline[item.id]['name']
         records = super().create(prepared)
         records._validate()
+        self.env['gt.boq.quantity.service']._invalidate()
         return records
+
+    def _validate_numeric(self, value, uom):
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            raise ValidationError('Measurement quantity must be numeric.') from None
+        if not math.isfinite(value) or value <= 0 or uom.compare(value, 0) <= 0:
+            raise ValidationError('Measurement quantity must be positive and finite at UoM precision.')
+        if abs(value - uom.round(value)) > 1e-9:
+            raise ValidationError('Quantity exceeds the supported Product Unit precision.')
 
     def write(self, vals):
         reject(vals, set(self._fields) - self._editable)
@@ -564,14 +638,20 @@ class MeasurementLine(models.Model):
         self.invalidate_recordset()
         if self.measurement_id != parents or 'measurement_id' in vals or 'boq_item_id' in vals:
             raise AccessError('Measurement lines cannot be reparented or assigned another item.')
+        if 'current_quantity' in vals:
+            for uom in self.uom_id:
+                self._validate_numeric(vals['current_quantity'], uom)
         result = super().write(vals)
         self._validate()
+        self.env['gt.boq.quantity.service']._invalidate()
         return result
 
     def unlink(self):
         self.check_access('unlink')
         self.measurement_id._draft()
-        return super().unlink()
+        result = super().unlink()
+        self.env['gt.boq.quantity.service']._invalidate()
+        return result
 
     def copy(self, default=None):
         raise AccessError('Use a fresh measurement sheet or the correction workflow.')

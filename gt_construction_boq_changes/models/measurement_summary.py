@@ -1,9 +1,25 @@
 # Copyright 2026 Golok Technology. License OPL-1.
 from odoo import api, fields, models
+from .boq import reject
 
 
 class ItemMeasurementSummary(models.Model):
     _inherit = 'gt.boq.item'
+
+    _measurement_derived = {'project_id', 'partner_id', 'manager_id', 'authorized_quantity', 'measured_quantity',
+        'pending_quantity', 'remaining_quantity', 'excess_quantity', 'projected_excess_quantity',
+        'physical_progress', 'progress_applicable', 'latest_measurement_date', 'quantity_status'}
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        reject(self.env.context, {'default_' + f for f in self._measurement_derived})
+        for vals in vals_list:
+            reject(vals, self._measurement_derived)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        reject(vals, self._measurement_derived)
+        return super().write(vals)
 
     project_id = fields.Many2one(related='contract_id.project_id', store=True)
     partner_id = fields.Many2one(related='contract_id.partner_id', store=True)
@@ -20,6 +36,7 @@ class ItemMeasurementSummary(models.Model):
     quantity_status = fields.Selection([('within', 'Within Limit'), ('full', 'Fully Measured'),
                                         ('excess', 'Excess Measurement')], compute='_compute_measurement_summary')
 
+    @api.depends_context('uid')
     def _compute_measurement_summary(self):
         service = self.env['gt.boq.quantity.service']
         approved = self.filtered(lambda i: i.contract_id.state == 'active')
@@ -35,13 +52,13 @@ class ItemMeasurementSummary(models.Model):
             dates[item.id] = date
         for item in self:
             a = baseline.get(item.id, {}).get('quantity', item.quantity)
-            p = totals.get(item.id, 0)
+            p = item.uom_id.round(totals.get(item.id, 0))
             item.authorized_quantity = a
             item.measured_quantity = p
-            item.pending_quantity = pending.get(item.id, 0)
-            item.remaining_quantity = max(a - p, 0)
-            item.excess_quantity = max(p - a, 0)
-            item.projected_excess_quantity = max(p + item.pending_quantity - a, 0)
+            item.pending_quantity = item.uom_id.round(pending.get(item.id, 0))
+            item.remaining_quantity = item.uom_id.round(max(a - p, 0))
+            item.excess_quantity = item.uom_id.round(max(p - a, 0))
+            item.projected_excess_quantity = item.uom_id.round(max(p + item.pending_quantity - a, 0))
             item.progress_applicable = bool(a)
             item.physical_progress = p / a * 100 if a else 0
             item.latest_measurement_date = dates.get(item.id)
@@ -79,6 +96,7 @@ class ContractMeasurementSummary(models.Model):
     correction_count = fields.Integer(compute='_compute_measurement_counts')
     excess_item_count = fields.Integer(compute='_compute_measurement_counts')
 
+    @api.depends_context('uid')
     def _compute_measurement_counts(self):
         counts = {c.id: [0, 0, 0] for c in self}
         for c, state, kind, count in self.env['gt.boq.measurement']._read_group(
@@ -87,7 +105,7 @@ class ContractMeasurementSummary(models.Model):
             counts[c.id][1] += count if state in ('submitted', 'verified') else 0
             counts[c.id][2] += count if kind == 'correction' else 0
         items = self.env['gt.boq.item'].search([('contract_id', 'in', self.ids)])
-        items._compute_measurement_summary()
+        items.mapped('excess_quantity')
         for c in self:
             c.measurement_count, c.pending_measurement_count, c.correction_count = counts[c.id]
             c.excess_item_count = len(items.filtered(lambda i: i.contract_id == c and i.excess_quantity > 0))

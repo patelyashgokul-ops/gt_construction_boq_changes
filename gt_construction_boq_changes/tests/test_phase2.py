@@ -86,6 +86,25 @@ class TestPhase2(MeasurementCase):
         self.assertNotEqual(a.reference, b.reference)
         self.assertTrue(a.reference.startswith('MEAS/%s/' % c.company_id.id))
         self.denied(lambda: self.measurement(c, reference=a.reference))
+        admin = self.users['admin']
+        admin.company_ids += self.company2
+        project = self.env['project.project'].create({'name': 'Reference company B',
+            'company_id': self.company2.id, 'partner_id': self.partner.id, 'privacy_visibility': 'employees'})
+        env = self.env['gt.boq.contract'].with_user(admin).with_company(self.company2).env
+        d = env['gt.boq.contract'].create({'name': 'Second company contract', 'company_id': self.company2.id,
+            'project_id': project.id, 'partner_id': self.partner.id, 'contract_date': '2026-01-01',
+            'start_date': '2026-01-02', 'expected_end_date': '2026-12-31'})
+        section = env['gt.boq.section'].create({'contract_id': d.id, 'code': 'B', 'name': 'Section'})
+        env['gt.boq.item'].create({'contract_id': d.id, 'section_id': section.id, 'code': 'B', 'name': 'Work',
+            'product_id': self.product.id, 'uom_id': self.unit.id, 'quantity': 500, 'unit_rate': 10})
+        d.action_submit()
+        d.write({'approval_reference': 'B', 'approval_notes': 'Approved company B baseline'})
+        d.action_approve()
+        m = env['gt.boq.measurement'].create({'contract_id': d.id, 'location_description': 'Company B site'})
+        self.assertTrue(m.reference.startswith('MEAS/%s/' % self.company2.id))
+        # DB uniqueness is scoped to company; cross-company identical references
+        # are permissible even though normal sequences use distinct prefixes.
+        self.cr.execute('UPDATE gt_boq_measurement SET reference=%s WHERE id=%s', (a.reference, m.id))
 
     def test_p2_t04_external_reference(self):
         c, i = self.active_contract()
@@ -102,8 +121,7 @@ class TestPhase2(MeasurementCase):
 
     def test_p2_t06_cross_company_create(self):
         c, i = self.active_contract()
-        self.users['engineer'].company_ids = [Command.set([self.company2.id])]
-        self.users['engineer'].company_id = self.company2
+        self.users['engineer'].write({'company_ids': [Command.set([self.company2.id])], 'company_id': self.company2.id})
         self.denied(lambda: self.measurement(c, i))
 
     def test_p2_t07_periods(self):
@@ -337,12 +355,13 @@ class TestPhase2(MeasurementCase):
         c, i = self.active_contract()
         m = self.approve_measurement(self.measurement(c, i))
         snapshot = m.approval_snapshot
+        original_rate = json.loads(snapshot)['lines'][0]['reference_rate']
         self.product.write({'name': 'Renamed', 'list_price': 999})
         self.partner.name = 'Renamed customer'
         self.unit.name = 'Renamed UoM'
         m.line_ids.invalidate_recordset()
         self.assertEqual(m.approval_snapshot, snapshot)
-        self.assertEqual(m.line_ids.reference_unit_rate, 10.125)
+        self.assertEqual(m.line_ids.reference_unit_rate, original_rate)
         self.assertEqual(m.line_ids.description, 'Concrete work')
 
     def test_p2_t33_partial_correction(self):
@@ -422,8 +441,7 @@ class TestPhase2(MeasurementCase):
         c, i = self.active_contract()
         m = self.measurement(c, i)
         user = self.users['viewer']
-        user.company_ids = [Command.set([self.company2.id])]
-        user.company_id = self.company2
+        user.write({'company_ids': [Command.set([self.company2.id])], 'company_id': self.company2.id})
         self.assert_company_isolated(m, user)
         self.assert_company_isolated(m.line_ids, user)
         self.assertFalse(self.model('measurement', 'viewer')._read_group([], ['contract_id'], ['__count']))
@@ -618,7 +636,7 @@ class TestPhase2Performance(MeasurementCase):
         before = self.cr.sql_log_count
         preview_start = time.perf_counter()
         items.invalidate_recordset()
-        items._compute_measurement_summary()
+        items.mapped('measured_quantity')
         queries = self.cr.sql_log_count - before
         self.assertTrue(all(i.measured_quantity == 1 for i in items))
         self.assertLess(queries, 80, 'Quantity summary must aggregate in batches, not per item')

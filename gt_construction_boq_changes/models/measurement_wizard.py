@@ -16,6 +16,7 @@ class AddItems(models.TransientModel):
 
     def action_load(self):
         self.ensure_one()
+        self.check_access('write')
         self.measurement_id._draft()
         if self.measurement_id.measurement_type != 'standard':
             raise ValidationError('Add Items is available only for standard measurements.')
@@ -31,6 +32,7 @@ class AddItems(models.TransientModel):
 
     def action_add(self):
         self.ensure_one()
+        self.check_access('read')
         self.measurement_id._draft()
         if not self.line_ids or self.measurement_id.measurement_type != 'standard':
             raise ValidationError('Select items and enter their actual quantities first.')
@@ -88,11 +90,14 @@ class CorrectionWizard(models.TransientModel):
 
     def action_create(self):
         self.ensure_one()
+        self.check_access('read')
         role(self.env, 'engineer', 'surveyor')
         self.measurement_id.check_access('read')
         self.source_line_id.check_access('read')
         if self.source_line_id.measurement_id != self.measurement_id:
             raise ValidationError('Select a source line belonging to the original measurement.')
+        if not (self.reason or '').strip() or not (self.evidence_reference or '').strip():
+            raise ValidationError('A correction reason and supporting evidence reference are required.')
         m = self.env['gt.boq.measurement'].create({'contract_id': self.contract_id.id,
             'measurement_type': 'correction', 'name': 'Correction of %s' % self.measurement_id.reference,
             'measurement_date': self.measurement_date, 'period_start': self.measurement_date,
