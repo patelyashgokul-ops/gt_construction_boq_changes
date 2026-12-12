@@ -9,21 +9,21 @@ from odoo.exceptions import LockError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged, new_test_user
 from odoo.tools import mute_logger
 
-from .test_concurrency import TestIndependentTransactions
+from . import test_concurrency
 
 
 @tagged('post_install', '-at_install')
 class TestMeasurementConcurrency(TransactionCase):
-    independent_cursor = TestIndependentTransactions.independent_cursor
+    independent_cursor = test_concurrency.TestIndependentTransactions.independent_cursor
 
     def fixture(self, correction=False, previous=400):
-        uid, cid, iid, _ = TestIndependentTransactions.fixture(self)
+        uid, cid, iid, _ = test_concurrency.TestIndependentTransactions.fixture(self)
         with self.independent_cursor() as cr:
             env = api.Environment(cr, uid, {})
             c = env['gt.boq.contract'].browse(cid)
             i = env['gt.boq.item'].browse(iid)
             i.write({'quantity': 500})
-            engineer = new_test_user(env.sudo(), context={'no_reset_password': True},
+            engineer = new_test_user(env(su=True), context={'no_reset_password': True},
                 login='p2_race_engineer_%s' % cid,
                 groups='base.group_user,project.group_project_user,gt_construction_boq_changes.group_engineer',
                 company_id=c.company_id.id, company_ids=[Command.set(c.company_id.ids)])

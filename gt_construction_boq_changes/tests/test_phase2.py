@@ -332,6 +332,12 @@ class TestPhase2(MeasurementCase):
         self.denied(lambda: self.model('measurement', 'engineer').with_context(default_state='approved').create({'contract_id': c.id}))
         other = self.measurement(c)
         self.denied(lambda: m.line_ids.write({'measurement_id': other.id}))
+        self.env['ir.model.data'].create({'module': '__export__', 'name': 'p2_immutable_line',
+            'model': 'gt.boq.measurement.line', 'res_id': m.line_ids.id})
+        result = m.line_ids.with_user(self.users['engineer']).load(
+            ['id', 'current_quantity'], [['__export__.p2_immutable_line', '1']])
+        self.assertTrue(any(message['type'] == 'error' for message in result['messages']))
+        self.assertEqual(m.line_ids.current_quantity, 10)
 
     def test_p2_t30_technical_fields(self):
         c, i = self.active_contract()
@@ -537,6 +543,8 @@ class TestPhase2(MeasurementCase):
         self.assertEqual(m.activity_ids.user_id, self.users['manager'])
         self.approve_measurement(m, verified=True)
         self.assertIn('Approved excess', m.activity_ids.summary)
+        self.approve_measurement(self.correction(m.line_ids, 30))
+        self.assertFalse(m.activity_ids)
 
     def test_p2_t53_add_wizard(self):
         c, i = self.active_contract()
@@ -567,6 +575,19 @@ class TestPhase2(MeasurementCase):
         w.invalidate_recordset()
         self.assertEqual(w.remaining_quantity, 80)
         self.denied(lambda: w.with_user(self.outsider).action_create())
+        w2 = self.model('correction.wizard', 'engineer').create({'measurement_id': m.id,
+            'source_line_id': m.line_ids.id, 'correction_quantity': 10, 'reason': 'Photographed correction'})
+        evidence = self.env['ir.attachment'].with_user(self.users['engineer']).create({
+            'name': 'Correction photo', 'raw': b'correction evidence', 'res_model': w2._name, 'res_id': w2.id})
+        self.denied(lambda: evidence.write({'public': True}))
+        self.denied(lambda: evidence.with_user(self.outsider).read(['raw']))
+        w2.write({'attachment_ids': [Command.link(evidence.id)]})
+        action = w2.action_create()
+        adjustment = self.model('measurement', 'engineer').browse(action['res_id'])
+        self.assertEqual(evidence.res_model, adjustment._name)
+        self.assertEqual(evidence.res_id, adjustment.id)
+        self.approve_measurement(adjustment)
+        self.denied(evidence.unlink)
 
     def test_p2_t56_original_totals(self):
         c, i = self.active_contract()

@@ -20,6 +20,11 @@ class Attachment(models.Model):
             record = self.env[model].browse(res_id)
             record.check_access('read')
             return record if model == 'gt.boq.measurement' else record.measurement_id
+        if model == 'gt.boq.correction.wizard' and res_id:
+            record = self.env[model].browse(res_id)
+            record.check_access('read')
+            record.measurement_id.check_access('read')
+            return record
         if model in ('gt.boq.contract', 'gt.boq.section', 'gt.boq.item', 'gt.boq.evidence') and res_id:
             record = self.env[model].browse(res_id)
             record.check_access('read')

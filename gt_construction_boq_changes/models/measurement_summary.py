@@ -1,6 +1,6 @@
 # Copyright 2026 Golok Technology. License OPL-1.
 from odoo import api, fields, models
-from .boq import reject
+from .boq import Contract, reject
 
 
 class ItemMeasurementSummary(models.Model):
@@ -90,6 +90,8 @@ class ItemMeasurementSummary(models.Model):
 
 class ContractMeasurementSummary(models.Model):
     _inherit = 'gt.boq.contract'
+
+    _technical = Contract._technical | {'measurement_count', 'pending_measurement_count', 'correction_count', 'excess_item_count'}
 
     measurement_count = fields.Integer(compute='_compute_measurement_counts')
     pending_measurement_count = fields.Integer(compute='_compute_measurement_counts')

@@ -363,10 +363,13 @@ class Measurement(models.Model):
             super(Measurement, m).write({'verified_by_id': self.env.uid, 'verified_at': fields.Datetime.now(),
                                         'verification_snapshot': canonical(m._projection())})
             m._event('verification_snapshot', m.review_notes, m._projection())
-        self._activities('Approval required')
+        for m in self:
+            m._activities('Correction approval required' if m.measurement_type == 'correction' else 'Approval required')
         return True
 
     def action_return(self):
+        role(self.env, 'surveyor', 'manager')
+        self._lock()
         for m in self:
             if not (m.return_reason or '').strip():
                 raise ValidationError('A return reason is required.')
@@ -377,6 +380,8 @@ class Measurement(models.Model):
         return True
 
     def action_reject(self):
+        role(self.env, 'surveyor', 'manager')
+        self._lock()
         for m in self:
             if not (m.rejection_reason or '').strip():
                 raise ValidationError('A rejection reason is required.')
@@ -386,6 +391,7 @@ class Measurement(models.Model):
 
     def action_cancel(self):
         role(self.env, 'engineer', 'surveyor', 'manager')
+        self._lock()
         for m in self:
             if not self.env.user.has_group('gt_construction_boq_changes.group_manager') and m.prepared_by_id != self.env.user:
                 raise AccessError('Only the preparer or a Contract Manager may cancel.')
@@ -433,6 +439,9 @@ class Measurement(models.Model):
                     'correction_source_line_id': l.correction_source_line_id.id})
             attachments = self.env['ir.attachment'].search([('res_model', '=', m._name), ('res_id', '=', m.id)])
             snapshot = {'version': 1, 'contract_id': m.contract_id.id, 'contract_reference': m.contract_id.reference,
+                'company': {'id': m.company_id.id, 'name': m.company_id.name},
+                'project': {'id': m.project_id.id, 'name': m.project_id.name},
+                'customer': {'id': m.partner_id.id, 'name': m.partner_id.name},
                 'measurement_id': m.id, 'reference': m.reference, 'external_reference': m.external_reference,
                 'type': m.measurement_type, 'measurement_date': str(m.measurement_date),
                 'period_start': str(m.period_start), 'period_end': str(m.period_end), 'location': m.location_description,
@@ -450,6 +459,13 @@ class Measurement(models.Model):
                 m._event('excess_acknowledged', 'Factual excess only; no commercial authorization', projection)
             m._activities('Approved excess requires commercial review' if excess else None)
         self.env['gt.boq.quantity.service']._invalidate()
+        # A later correction may resolve an older sheet's excess obligation.
+        outstanding = self.search([('contract_id', 'in', self.contract_id.ids), ('state', '=', 'approved'),
+            ('activity_ids.summary', '=', 'BOQ measurement: Approved excess requires commercial review')])
+        outstanding.line_ids.boq_item_id.mapped('excess_quantity')
+        for m in outstanding:
+            if not any(i.excess_quantity > 0 for i in m.line_ids.boq_item_id):
+                m._activities()
         return True
 
     @api.depends_context('uid')

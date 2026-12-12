@@ -75,8 +75,19 @@ class CorrectionWizard(models.TransientModel):
     remaining_quantity = fields.Float(compute='_compute_remaining', digits='Product Unit')
     correction_quantity = fields.Float(required=True, digits='Product Unit')
     reason = fields.Text(required=True)
-    evidence_reference = fields.Char(required=True)
+    evidence_reference = fields.Char()
+    attachment_ids = fields.Many2many('ir.attachment', string='Supporting Evidence')
     measurement_date = fields.Date(required=True, default=fields.Date.context_today)
+
+    def _draft(self):
+        """Authorize private temporary evidence without unlocking its source."""
+        role(self.env, 'engineer', 'surveyor')
+        self.check_access('write')
+        self.measurement_id.check_access('read')
+        self.contract_id._lock()
+        self.contract_id.project_id.check_access('read')
+        if any(w.measurement_id.state != 'approved' or w.measurement_id.measurement_type != 'standard' for w in self):
+            raise ValidationError('Correction evidence requires an approved standard measurement source.')
 
     @api.depends('source_line_id')
     def _compute_remaining(self):
@@ -96,8 +107,11 @@ class CorrectionWizard(models.TransientModel):
         self.source_line_id.check_access('read')
         if self.source_line_id.measurement_id != self.measurement_id:
             raise ValidationError('Select a source line belonging to the original measurement.')
-        if not (self.reason or '').strip() or not (self.evidence_reference or '').strip():
-            raise ValidationError('A correction reason and supporting evidence reference are required.')
+        if not (self.reason or '').strip() or not ((self.evidence_reference or '').strip() or self.attachment_ids):
+            raise ValidationError('A correction reason and supporting evidence or an external reference are required.')
+        self.attachment_ids.check_access('write')
+        if any(a.res_model != self._name or a.res_id != self.id for a in self.attachment_ids):
+            raise ValidationError('Upload correction evidence to this wizard; existing evidence cannot be moved.')
         m = self.env['gt.boq.measurement'].create({'contract_id': self.contract_id.id,
             'measurement_type': 'correction', 'name': 'Correction of %s' % self.measurement_id.reference,
             'measurement_date': self.measurement_date, 'period_start': self.measurement_date,
@@ -105,4 +119,5 @@ class CorrectionWizard(models.TransientModel):
             'correction_reason': self.reason, 'evidence_reference': self.evidence_reference,
             'line_ids': [Command.create({'boq_item_id': self.boq_item_id.id,
                 'current_quantity': self.correction_quantity, 'correction_source_line_id': self.source_line_id.id})]})
+        self.attachment_ids.write({'res_model': m._name, 'res_id': m.id})
         return {'type': 'ir.actions.act_window', 'res_model': m._name, 'res_id': m.id, 'view_mode': 'form'}
