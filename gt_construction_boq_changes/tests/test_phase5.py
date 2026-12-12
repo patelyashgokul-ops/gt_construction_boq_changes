@@ -324,6 +324,95 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             self.assertIn('arch',self.model(model,'admin').get_view(self.env.ref(P+view).id,view.split('_')[1]))
         self.denied(lambda:self.model('reminder','manager').search([]))
 
+    def test_workflow_browser(self):
+        """Use isolated Chromium sessions with Odoo's rollback-only test cursor."""
+        if not os.getenv('GT097_HEADLESS'):
+            self.skipTest('Requires opt-in headless Chromium and Playwright.')
+        from odoo.tests.common import TEST_CURSOR_COOKIE_NAME, flushing_cursor
+        from playwright.sync_api import sync_playwright
+
+        base = self.base_url()
+        def visit(user, action, record=None):
+            self.authenticate(user.login, user.login)
+            url = '/odoo/action-%s' % self.env.ref(P+action).id if not action.startswith('/') else action
+            if record:
+                url += '/%s' % record.id
+            _logger.info('P5 UI %s %s', user.login, url)
+            context = browser.new_context(viewport={'width': 1024, 'height': 768})
+            context.add_cookies([dict(name=k, value=v, url=base) for k,v in (
+                ('session_id',self.session.sid), (TEST_CURSOR_COOKIE_NAME,self.http_request_key))])
+            page = context.new_page()
+            page.set_default_timeout(60000)
+            page.goto(base+url, wait_until='domcontentloaded')
+            return page
+
+        def finish(page):
+            page.context.close()
+            self._wait_remaining_requests()
+            self.env.invalidate_all()
+
+        def click(page, name):
+            with page.expect_response(lambda r: '/call_button/' in r.url) as rpc:
+                page.locator('button[name="%s"]:visible' % name).first.click()
+            self.assertNotIn('error',rpc.value.json())
+            finish(page)
+
+        manager = self.users['manager']
+        self.setup_contract()
+        m = self.measurement(self.c,self.i,100)
+        self.verify_measurement(m)
+        m.with_user(manager).write(dict(approval_reference='Checked', review_notes='Checked quantities',
+                                        excess_acknowledged=True))
+        with sync_playwright() as pw, self.allow_requests(), flushing_cursor(self.cr):
+            browser = pw.chromium.launch(headless=True)
+            page = visit(manager, 'action_contracts', self.c)
+            page.locator('button[name=action_measurements]:visible').first.click()
+            page.locator('.o_list_view').first.wait_for()
+            finish(page)
+            click(visit(manager,'action_measurements',m),'action_approve')
+            self.assertEqual(m.state,'approved')
+            v = self.internal(self.draft())
+            click(visit(manager,'action_variations',v),'action_send')
+            self.assertEqual(v.state,'awaiting_client')
+            page = visit(self.client,'/my/construction-variations/%s' % v.id)
+            page.locator('input[name=confirm]').check()
+            with page.expect_response(lambda r: r.url.endswith('/decision')) as decision:
+                page.locator('button[value=approve]').click()
+            self.assertEqual(decision.value.status,303)
+            finish(page)
+            self.assertEqual(v.state,'approved')
+            cert = self.prepare((m.line_ids.allocation_ids,50))
+            click(visit(self.users['surveyor'],'fin_all',cert),'action_submit')
+            self.assertEqual(cert.state,'submitted')
+            self.wiz('approved',certificate_id=cert.id).action_confirm()
+            inv = self.bill((cert.line_ids,20))
+            click(visit(self.users['billing'],'fin_drafts',inv),'action_post')
+            self.assertEqual(inv.state,'posted')
+            credit = self.bill((cert.line_ids,10),source=inv)
+            click(visit(self.users['billing'],'fin_credits',credit),'action_post')
+            self.assertEqual(credit.state,'posted')
+            page = visit(manager,'fin_allocations',credit.boq_allocation_ids)
+            page.get_by_text('Release for Rebilling',exact=True).first.click()
+            modal = page.locator('.modal')
+            modal.locator('[name=reference] input').fill('Checked')
+            modal.locator('[name=evidence] textarea').first.fill('Confirmed entitlement')
+            modal.locator('[name=confirmed] input').check()
+            click(page,'action_confirm')
+            self.assertEqual(self.c.held_amount,0)
+            page = visit(manager,'center')
+            root = page.locator('.o_boq_center')
+            root.locator('article details').first.wait_for(state='attached')
+            self.assertTrue(root.evaluate('e => e.scrollWidth <= e.clientWidth + 2'))
+            search = root.locator('input[type=search]')
+            search.fill('NO_MATCH_097')
+            search.press('Tab')
+            root.get_by_text('No accessible contracts',exact=False).wait_for()
+            root.get_by_text('Reset filters',exact=True).click()
+            root.locator('article button.btn-link').first.click()
+            page.locator('.o_form_view').first.wait_for()
+            finish(page)
+            browser.close()
+
     def test_headless(self):
         if not os.getenv('GT097_HEADLESS'):
             self.skipTest('Enable GT097_HEADLESS for isolated Chromium tests.')

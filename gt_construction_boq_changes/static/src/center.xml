@@ -32,7 +32,7 @@
       <p t-elif="this.state.error" role="alert" class="alert alert-danger">Unable to load this selection. Check access and dates, then refresh or reset.</p>
       <p t-elif="!d.count" class="mt-4">No accessible contracts match these filters.</p>
       <t t-else="">
-        <h2>Current balances · <t t-out="d.count"/> contracts <t t-out="d.currency"/></h2>
+        <h2>Current balances · Contracts <t t-out="d.count"/> · <t t-out="d.currency"/></h2>
         <p t-if="!d.currency">Select a currency for monetary totals. Activity shows document counts.</p>
         <p t-if="d.warning" role="alert" class="alert alert-danger">Check billing integrity on <t t-out="d.warning"/> contracts. Available totals withheld.</p>
         <div class="boq-grid">
@@ -81,8 +81,8 @@
         <h2>Contract overview</h2>
         <label>Sort by
           <select class="form-select mb-2" t-on-change="(ev) => this.sort(ev)">
-            <option value="reference">Reference</option><option value="contract_date desc">Latest first</option>
-            <option value="currency_id">Currency</option><option value="partner_id">Customer</option>
+            <option value="reference" t-att-selected="this.state.order === 'reference'">Reference</option><option value="contract_date desc" t-att-selected="this.state.order === 'contract_date desc'">Latest first</option>
+            <option value="currency_id" t-att-selected="this.state.order === 'currency_id'">Currency</option><option value="partner_id" t-att-selected="this.state.order === 'partner_id'">Customer</option>
           </select>
         </label>
         <article t-foreach="d.rows" t-as="row" t-key="row.id" class="mb-2">

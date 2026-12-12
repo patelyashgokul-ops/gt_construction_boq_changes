@@ -432,9 +432,9 @@
     <field name="arch" type="xml">
       <form create="0" edit="0" delete="0">
         <header>
-          <button name="%(fin_release)d" type="action" string="Release for Rebilling" context="{'default_operation':'release','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition == 'release'" groups="gt_construction_boq_changes.group_manager"/>
-          <button name="%(fin_review)d" type="action" string="Certification Review" context="{'default_operation':'review','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition == 'release'" groups="gt_construction_boq_changes.group_manager"/>
-          <button name="%(fin_dispute)d" type="action" string="Dispute Hold" context="{'default_operation':'dispute','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition == 'release'" groups="gt_construction_boq_changes.group_manager"/>
+          <button name="%(fin_release)d" type="action" string="Release for Rebilling" context="{'default_operation':'release','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition in ('release','consumed')" groups="gt_construction_boq_changes.group_manager"/>
+          <button name="%(fin_review)d" type="action" string="Certification Review" context="{'default_operation':'review','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition in ('release','consumed')" groups="gt_construction_boq_changes.group_manager"/>
+          <button name="%(fin_dispute)d" type="action" string="Dispute Hold" context="{'default_operation':'dispute','default_contract_id':contract_id,'default_allocation_id':id}" invisible="not source_id or state != 'posted' or disposition in ('release','consumed')" groups="gt_construction_boq_changes.group_manager"/>
         </header>
         <sheet>
           <group col="4">
