@@ -159,8 +159,10 @@ class Control(models.Model):
                     contract = parent(record)
                     detail = record.name if record._name=='gt.boq.billing.exception' else REVIEWS[title]
                     since = record[stamp] or record.create_date
+                    document = (f'{record.certificate_id.name} · #{record.id}'
+                                if record._name=='gt.boq.billing.allocation' else record.display_name)
                     issues.append(dict(label=title, model=record._name, id=record.id,
-                        document=record.display_name, reason=detail, date=format_date(self.env,since.date()),
+                        document=document, reason=detail, date=format_date(self.env,since.date()),
                         contract=contract.reference if contract else record.company_id.name,
                         project=contract.project_id.name if contract else '',
                         manager=contract.manager_id.name if contract else '',
