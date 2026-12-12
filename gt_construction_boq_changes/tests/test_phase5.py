@@ -339,6 +339,67 @@ class TestControl(test_phase3.VariationCase, HttpCase):
 
 
 @tagged('post_install','-at_install')
+class TestBalanceChanges(test_phase3.VariationCase):
+    """Exercise successive refreshes in the same transaction and ORM cache."""
+    wiz = test_phase4.TestFinance.wiz
+    prepare = test_phase4.TestFinance.prepare
+    certify = test_phase4.TestFinance.certify
+    bill = test_phase4.TestFinance.bill
+
+    def test_refresh_and_counts(self):
+        self.journal = test_phase4.setup_chart(self.env)
+        self.users['billing'].group_ids += self.env.ref('account.group_account_invoice')
+        self.setup_contract()
+        manager = self.model('contract','manager')
+        filters = {'id':str(self.c.id)}
+
+        def check(expected, counts):
+            response = manager.control_center(filters)
+            self.assertEqual(response['warning'],0)
+            values = {m['key']:m['value'] for m in response['metrics']}
+            from odoo.tools import format_amount
+            for name,value in expected.items():
+                self.assertEqual(values[name],format_amount(manager.env,value,self.c.currency_id))
+            cards = {x['label']:x['count'] for x in response['cards']}
+            for name,count in counts.items():
+                self.assertEqual(cards[name],count)
+                action = manager.control_center(filters,drill=name)
+                self.assertEqual(manager.env[action['res_model']].search_count(action['domain']),count)
+
+        sheet = self.measure(100)
+        v = self.send(self.draft())
+        check({'revised_amount':3250000,'pending_additions':350000},{'Client review':1})
+        self.decide(v)
+        check({'revised_amount':3600000,'pending_additions':0},{'Client review':0})
+        line = self.certify((sheet.line_ids.allocation_ids,50)).line_ids
+        ready = 'Available for billing · certificates'
+        check({'certified_amount':325000,'available_amount':325000},{ready:1})
+        invoice = self.bill((line,50))
+        check({'reserved_amount':325000,'available_amount':0},{ready:0})
+        invoice.action_post()
+        check({'reserved_amount':0,'net_amount':325000},{ready:0})
+        credit = self.bill((line,10),source=invoice)
+        credit.action_post()
+        check({'held_amount':65000,'net_amount':260000},{'Credit decisions · allocations':1})
+        self.wiz('release',allocation_id=credit.boq_allocation_ids.id).action_confirm()
+        check({'available_amount':65000},{'Credit decisions · allocations':0,ready:1})
+
+    def test_recipient_check(self):
+        self.setup_contract()
+        rule = self.model('reminder','admin').create(dict(category='Variation approval',days=0,
+            repeat=1,escalation_id=self.outsider.id))
+        v = self.draft()
+        v.action_submit()
+        self.env.flush_all()
+        self.cr.execute("UPDATE gt_boq_variation SET submitted_at = submitted_at - interval '5 days' WHERE id=%s",[v.id])
+        self.env.invalidate_all()
+        rule.sudo()._cron_reviews()
+        self.assertIn('scheduled review',str(v.sudo().activity_ids.note))
+        self.assertEqual(v.sudo().activity_ids.user_id,self.users['manager'])
+        self.assertFalse(v.with_user(self.outsider).has_access('read'))
+
+
+@tagged('post_install','-at_install')
 class TestReviewLock(TransactionCase):
     independent_cursor = test_measurement_concurrency.TestMeasurementConcurrency.independent_cursor
 
