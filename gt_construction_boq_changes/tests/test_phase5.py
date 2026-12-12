@@ -361,13 +361,18 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             if record:
                 url += '/%s' % record.id
             _logger.info('P5 UI %s %s', user.login, url)
-            context = browser.new_context(viewport={'width': 1024, 'height': 768})
+            context = browser.new_context(viewport={'width': 1560, 'height': 1050})
             context.add_cookies([dict(name=k, value=v, url=base) for k,v in (
                 ('session_id',self.session.sid), (TEST_CURSOR_COOKIE_NAME,self.http_request_key))])
             page = context.new_page()
             page.set_default_timeout(120000)
             page.goto(base+url, wait_until='domcontentloaded')
             return page
+
+        def capture(page, subject, selector='.o_form_view'):
+            page.locator(selector).first.wait_for()
+            page.evaluate('document.fonts.ready')
+            page.screenshot(path=evidence / ('p6_' + subject + '.png'), animations='disabled')
 
         def finish(page):
             page.context.close()
@@ -383,8 +388,14 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             return data['result']
 
         manager = self.users['manager']
-        self.setup_contract()
-        m = self.measurement(self.c,self.i,100)
+        self.partner.name = 'Northbank Development'
+        self.project.name = 'Riverside Offices'
+        self.product.name = 'Structural concrete'
+        for role, user in self.users.items():
+            user.name = role.title()
+        self.client.name = 'Client Representative'
+        self.setup_contract(unit=self.env.ref('uom.product_uom_cubic_meter'), name='North Wing Foundations')
+        m = self.measurement(self.c,self.i,530)
         self.verify_measurement(m)
         rule = self.model('reminder','admin').create(dict(category='Measurement approval',days=0))
         rule.sudo()._cron_reviews()
@@ -392,18 +403,34 @@ class TestControl(test_phase3.VariationCase, HttpCase):
                                         excess_acknowledged=True))
         with sync_playwright() as pw, self.allow_requests(), flushing_cursor(self.cr):
             browser = pw.chromium.launch(headless=True)
+            page = visit(self.users['admin'], 'rules_action', rule)
+            capture(page, 'reminder')
+            finish(page)
             page = visit(manager, 'action_contracts', self.c)
+            capture(page, 'original')
+            page.get_by_text('Approval Evidence', exact=True).first.click()
+            capture(page, 'baseline')
             page.locator('button[name=action_measurements]:visible').first.click()
             page.locator('.o_list_view').first.wait_for()
             finish(page)
             page = visit(manager,'action_measurements',m)
             page.get_by_text('BOQ measurement:',exact=False).first.wait_for()
+            capture(page, 'measurement')
             click(page,'action_approve')
             self.assertEqual(m.state,'approved')
+            self.assertEqual(self.w.excess_quantity, 30)
+            page = visit(manager, 'action_live_excess')
+            capture(page, 'excess', '.o_data_row')
+            finish(page)
             v = self.internal(self.draft())
-            click(visit(manager,'action_variations',v),'action_send')
+            page = visit(manager, 'action_variations', v)
+            capture(page, 'variation')
+            page.get_by_text('Financial Summary', exact=True).first.click()
+            capture(page, 'impact')
+            click(page, 'action_send')
             self.assertEqual(v.state,'awaiting_client')
             page = visit(self.client,'/my/construction-variations/%s' % v.id)
+            capture(page, 'portal', 'input[name=confirm]')
             with page.expect_response(lambda r: '/print/' in r.url) as report:
                 page.get_by_text('Download variation PDF').click()
             self.assertEqual(report.value.status,200)
@@ -414,11 +441,20 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             self.assertEqual(decision.value.status,303)
             finish(page)
             self.assertEqual(v.state,'approved')
-            cert = self.prepare((m.line_ids.allocation_ids,50))
+            page = visit(manager, 'action_revisions', self.c.current_revision_id)
+            capture(page, 'revision')
+            page.locator('button[name=action_compare]').first.click()
+            capture(page, 'compare', '.modal:visible')
+            finish(page)
+            cert = self.prepare((m.line_ids.allocation_ids.filtered(lambda a: a.allocated == 500),50))
             click(visit(self.users['surveyor'],'fin_all',cert),'action_submit')
             self.assertEqual(cert.state,'submitted')
             self.wiz('approved',certificate_id=cert.id).action_confirm()
+            page = visit(self.users['billing'], 'fin_unbilled')
+            capture(page, 'unbilled', '.o_data_row')
+            finish(page)
             page = visit(self.users['billing'],'fin_all',cert)
+            capture(page, 'certificate')
             page.locator('button[name="%s"]' % self.env.ref(P+'fin_invoice').id).first.click()
             modal = page.locator('.modal:visible').last
             modal.locator('[name=journal_id] input').fill(self.journal.name)
@@ -432,14 +468,20 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             cell.locator('input').fill('20')
             cell.locator('input').press('Tab')
             modal.locator('[name=confirmed] input').check()
+            capture(page, 'wizard', '.modal:visible')
             result = click(page,'action_confirm')
             inv = self.env['account.move'].with_user(self.users['billing']).browse(result['res_id'])
-            click(visit(self.users['billing'],'fin_drafts',inv),'action_post')
+            page = visit(self.users['billing'], 'fin_drafts', inv)
+            capture(page, 'invoice')
+            click(page,'action_post')
             self.assertEqual(inv.state,'posted')
             credit = self.bill((cert.line_ids,10),source=inv)
             click(visit(self.users['billing'],'fin_credits',credit),'action_post')
             self.assertEqual(credit.state,'posted')
             page = visit(manager,'center')
+            capture(page, 'dashboard', '.o_boq_center article details')
+            page.locator('.o_boq_center section article').filter(has_text='Credit decisions').first.scroll_into_view_if_needed()
+            capture(page, 'exceptions', '.o_boq_center')
             page.locator('.o_boq_center section article').filter(
                 has_text='Credit decisions').first.locator('button').click()
             page.get_by_text('Release for Rebilling',exact=True).first.click()
@@ -447,9 +489,11 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             modal.locator('[name=reference] input').fill('Checked')
             modal.locator('[name=evidence] textarea').first.fill('Confirmed entitlement')
             modal.locator('[name=confirmed] input').check()
+            capture(page, 'disposition', '.modal:visible')
             click(page,'action_confirm')
             self.assertEqual(self.c.held_amount,0)
             page = visit(manager,'center')
+            page.set_viewport_size({'width': 1024, 'height': 768})
             root = page.locator('.o_boq_center')
             root.locator('article details').first.wait_for(state='attached')
             self.assertTrue(root.evaluate('e => e.scrollWidth <= e.clientWidth + 2'))
