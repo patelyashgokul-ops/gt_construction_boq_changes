@@ -418,10 +418,25 @@ class TestPortal(VariationCase, HttpCase):
         self.assertEqual((self.c.original_amount, self.i.quantity, len(self.c.item_ids)), (3250000, 500, 1))
         self.assertEqual(self.c.original_amount + sum(self.c.revision_ids.mapped('approved_variation_amount')), 3660000)
         work = self.c.work_item_ids.filtered(lambda i: i.code == 'B')
-        sheet = self.measurement(self.c, line_ids=[Command.create(dict(work_item_id=work.id, current_quantity=1))])
+        sheet = self.measurement(self.c)
+        wizard = self.model('add.items', 'engineer').create(dict(measurement_id=sheet.id,
+            work_ids=[Command.set(work.ids)]))
+        wizard.action_load()
+        self.assertEqual(wizard.line_ids.authorized_quantity, 100)
+        wizard.line_ids.current_quantity = 1
+        wizard.action_add()
         self.approve_measurement(sheet)
         self.assertFalse(sheet.line_ids.boq_item_id)
         self.assertEqual(work.measured_quantity, 1)
+        correction = self.model('correction.wizard', 'engineer').create(dict(measurement_id=sheet.id,
+            source_line_id=sheet.line_ids.id, correction_quantity=1, reason='Site recheck', evidence_reference='Site 12'))
+        result = correction.action_create()
+        self.approve_measurement(self.model('measurement', 'engineer').browse(result['res_id']))
+        self.assertEqual(work.measured_quantity, 0)
+        self.assertEqual(work.tranche_ids.available, 100)
+        self.assertEqual(self.c.current_revision_id.revised_contract_amount, 3660000)
+        for record in (v, new, work, work.event_ids, self.c.current_revision_id, self.c.current_revision_id.line_ids):
+            self.denied(lambda: record.with_user(self.other).read())
         self.assertEqual(before, self.env['account.move'].search_count([]))
         self.assertNotIn('gt.boq.certificate', self.env.registry)
         _logger.info('P3 Concrete 3250000 + 350000 + 10000 + 50000 = 3660000 reconciled by HTTP')
@@ -455,7 +470,7 @@ class TestPortal(VariationCase, HttpCase):
         dest = url + '/decision'
         self.assertIn(self.url_open(dest, allow_redirects=False).status_code, [404, 405])
         self.assertEqual(self.url_open(dest, data={k: x for k, x in data.items() if k != 'csrf_token'}).status_code, 400)
-        for key in ('partner_id', 'company_id', 'state'):
+        for key in ('partner_id', 'company_id', 'state', 'vid'):
             self.assertEqual(self.url_open(dest, data=dict(data, **{key: '1'})).status_code, 400)
         for extra in (dict(confirm=''), dict(version='0'), dict(fingerprint='invalid'), dict(decision='reject')):
             self.assertEqual(self.url_open(dest, data=dict(data, **extra)).status_code, 409)
