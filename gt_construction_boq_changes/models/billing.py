@@ -89,6 +89,12 @@ class Billing(models.Model):
         if c.sale_order_id:
             require(c.dedication_ids, 'Confirm dedicated sales order ownership first.')
             c.dedication_ids._validate_order()
+        # Recheck the complete source documents, including other lines sharing
+        # their rounding or tax totals, before extending an entitlement.
+        segments = self.env['gt.boq.certificate.line'].browse([l.id for l, _, _ in requests])
+        segments.check_access('read')
+        require(segments.contract_id == c, 'Select certificate lines from this contract only.')
+        segments.billing_ids.move_id._check_boq()
         moves = self.env['account.move'].with_context({}).with_company(company)
         moves.check_access('create')
         customer = c.partner_id.with_company(company)
@@ -109,7 +115,6 @@ class Billing(models.Model):
         commands, rows, seen, origins = [], [], set(), set()
         for line, source, q in requests:
             line.ensure_one()
-            line.check_access('read')
             require(line.id not in seen and line.contract_id == c and line.active_segment and
                     bool(source) == bool(original) and line.allocation_event_id.certifiable >= 0,
                     'Choose distinct approved segments from this contract.')
@@ -260,6 +265,7 @@ class AccountMove(models.Model):
         authorized(self.env)
         self.check_access('write')
         self.boq_contract_id._finance_lock()
+        self.boq_contract_id.dedication_ids._validate_order()
         self.sorted('id').lock_for_update()
         require(all(m.state == 'draft' for m in self), 'Only active BOQ drafts are eligible.')
         self._check_boq()
@@ -291,7 +297,8 @@ class MoveLine(models.Model):
     _inherit = 'account.move.line'
 
     def _boq_snapshot(self):
-        return canonical([self.account_id.id, sorted(self.tax_ids.ids)])
+        return canonical([self.account_id.id, [(t.id,t.amount_type,t.amount,t.price_include)
+                                               for t in self.tax_ids.sorted('id')]])
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -344,22 +351,23 @@ class SaleOrder(models.Model):
 
     boq_generation = fields.Integer(copy=False, readonly=True)
 
-    def _guard_native(self):
+    def _guard_native(self, touch=True):
         if self:
             orders = self.sudo().sorted('id')
             orders.lock_for_update()
             require(not self.env['gt.boq.dedication'].sudo().search_count([('order_id','in',self.ids)]),
                     'This dedicated order is billed through BOQ certificates.')
-            for order in orders:
-                super(SaleOrder, order).write({'boq_generation': order.boq_generation + 1})
+            if touch:
+                for order in orders:
+                    super(SaleOrder, order).write({'boq_generation': order.boq_generation + 1})
 
     def _create_invoices(self, final=False, grouped=False):
-        self._guard_native()
+        self._guard_native(touch=False)
         return super()._create_invoices(final=final, grouped=grouped)
 
     def write(self, vals):
         if {'partner_id','currency_id','company_id','pricelist_id'} & vals.keys():
-            self._guard_native()
+            self._guard_native(touch=False)
         return super().write(vals)
 
 
@@ -371,5 +379,5 @@ class SaleLine(models.Model):
         self.sudo().filtered(lambda l: l.invoice_lines or l.is_downpayment).order_id._guard_native()
 
     def _prepare_invoice_line(self, **optional_values):
-        self.order_id._guard_native()
+        self.order_id._guard_native(touch=False)
         return super()._prepare_invoice_line(**optional_values)
