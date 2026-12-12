@@ -12,7 +12,8 @@
     'depends': ['project', 'sale', 'uom', 'mail', 'portal'],
     'data': ['security/groups.xml', 'security/ir.access.csv',
              'security/rules.xml', 'security/measurement_rules.xml',
-             'security/commercial.xml', 'views/boq_views.xml', 'views/measurement_views.xml'],
+             'security/commercial.xml', 'views/boq_views.xml', 'views/measurement_views.xml',
+             'views/portal.xml'],
     'application': True,
     'installable': True,
 }

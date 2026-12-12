@@ -1,0 +1,87 @@
+# Copyright 2026 Golok Technology. License OPL-1.
+import json
+
+from odoo import http
+from odoo.addons.portal.controllers.portal import CustomerPortal
+from odoo.exceptions import UserError
+from odoo.http import request, content_disposition
+from odoo.tools import format_amount
+
+BASE = '/my/construction-variations'
+MODULE = 'gt_construction_boq_changes.'
+
+
+class ConstructionPortal(CustomerPortal):
+    def _allowed(self, target=None):
+        return request.env['gt.boq.variation']._portal_records(target)
+
+    def _public(self, v):
+        # Never put elevated records, the internal digest payload, private
+        # documents, activities or internal review fields in QWeb's context.
+        def money(number):
+            return format_amount(v.env, number, v.currency_id)
+
+        data = json.loads(v.proposal_snapshot)
+        result = dict(url=f'{BASE}/{v.id}', reference=v.reference, contract=v.contract_id.reference,
+            project=v.project_id.name, title=data['title'], description=data['description'],
+            submitted=v.submitted_at, currency=v.currency_id.name, version=v.proposal_version,
+            status='Review required' if v.stale else v.state.replace('_', ' ').title(),
+            pending=v.state == 'awaiting_client' and not v.stale, fingerprint=v.proposal_digest,
+            decided=v.client_approved_at, comment=v.client_approval_comment or v.rejection_reason,
+            files=[(f['id'], f['name']) for f in data['files'] if f['shared']], lines=[])
+        for k in ('original', 'current', 'additions', 'deductions', 'net', 'proposed'):
+            result[k] = money(data[k])
+        for line in data['lines']:
+            identity = line['identity']
+            result['lines'].append(dict(code=identity['code'], name=identity['name'],
+                description=identity['description'], unit=identity['uom']['name'],
+                kind={'rate': 'Prospective rate change', 'new': 'New item', 'omit': 'Omission',
+                      'increase': 'Increase', 'decrease': 'Decrease'}[line['kind']],
+                current=line['current_authorized_quantity'], revised=line['revised_quantity'],
+                before=line['schedule'], after=line['proposed_schedule'], impact=money(line['financial_impact']),
+                excess=line['excess_authorized'], rate=line['rate']))
+        return result
+
+    @http.route(BASE, type='http', auth='user', website=True, methods=['GET'])
+    def variations(self, **kw):
+        return request.render(MODULE + 'portal_list', {'rows': [self._public(v) for v in self._allowed()]},
+                              headers={'Cache-Control': 'private, no-store'})
+
+    @http.route(BASE + '/<int:vid>', type='http', auth='user', website=True, methods=['GET'])
+    def variation(self, vid, **kw):
+        v = self._allowed(vid)
+        if not v:
+            return request.not_found()
+        return request.render(MODULE + 'portal_detail', {'v': self._public(v)},
+                              headers={'Cache-Control': 'private, no-store'})
+
+    @http.route(BASE + '/<int:vid>/decision', type='http', auth='user', website=True, methods=['POST'], csrf=True)
+    def decide(self, vid, **params):
+        v = self._allowed(vid)
+        if not v:
+            return request.not_found()
+        if (set(params) - {'version', 'fingerprint', 'decision', 'confirm', 'comment', 'reference'} or
+                not {'version', 'fingerprint', 'decision'} <= params.keys() or
+                any(not isinstance(x, str) or len(x) > 4000 for x in params.values()) or
+                request.httprequest.args or any(len(xs) != 1 for _, xs in request.httprequest.form.lists())):
+            return request.make_response('Invalid decision fields.', status=400)
+        try:
+            v._client_decide(**params)
+        except UserError:
+            return request.make_response('Decision not recorded. Check confirmation or rejection reason and reload '
+                                         'the current proposal. Contact the contract manager if it has changed.', status=409)
+        return request.redirect(f'{BASE}/{vid}', code=303)
+
+    @http.route(BASE + '/<int:vid>/evidence/<int:version>/<int:file_id>', type='http', auth='user',
+                website=True, methods=['GET'])
+    def evidence(self, vid, version, file_id, **kw):
+        v = self._allowed(vid)
+        if not v or v.proposal_version != version:
+            return request.not_found()
+        reviewed = {f['id']: f['checksum'] for f in json.loads(v.proposal_snapshot)['files'] if f['shared']}
+        a = v.shared_ids.filtered(lambda f: f.id == file_id)
+        if not a or reviewed.get(file_id) != a.checksum or a.res_model != v._name or a.res_id != v.id:
+            return request.not_found()
+        return request.make_response(a.raw, headers=[('Content-Type', 'application/octet-stream'),
+            ('Content-Disposition', content_disposition(a.name)), ('X-Content-Type-Options', 'nosniff'),
+            ('Cache-Control', 'private, no-store'), ('Content-Security-Policy', "default-src 'none'")])
