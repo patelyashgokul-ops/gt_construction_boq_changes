@@ -1,6 +1,7 @@
 # Copyright 2026 Golok Technology. License OPL-1.
 import logging
 import time
+from unittest.mock import patch
 from odoo import Command, api
 from odoo.exceptions import LockError, UserError
 from odoo.tests import tagged, Form
@@ -304,6 +305,46 @@ class TestFinance(VariationCase):
         self.assertEqual(before,self.env['account.move'].search_count([]))
         self.assertEqual(l.available_qty,7)
         self.denied(self.wiz('invoice',entry_ids=[entry(l.allocation_event_id,1,l.id)]).action_confirm)
+
+    def test_finance_failure_boundaries(self):
+        self.setup_contract(10, 100)
+        event = self.measure(10).line_ids.allocation_ids
+        cert = self.prepare((event, 10))
+        cert.action_submit()
+        approval = self.wiz('approved', certificate_id=cert.id)
+        with patch.object(type(self.c), '_audit_finance', side_effect=RuntimeError('audit unavailable')):
+            with self.assertRaisesRegex(RuntimeError, 'audit unavailable'):
+                approval.action_confirm()
+        self.assertEqual(cert.state, 'submitted')
+        self.assertEqual(event.certifiable, 10)
+        approval.action_confirm()
+        moves = self.env['account.move']
+        line = cert.line_ids
+        invoice = None
+        for amount in (4, 2):
+            count = moves.search_count([])
+            with patch.object(type(moves), '_boq_event', side_effect=RuntimeError('event failed')):
+                with self.assertRaisesRegex(RuntimeError, 'event failed'):
+                    self.bill((line, amount), source=invoice)
+            self.assertEqual(moves.search_count([]), count)
+            self.assertEqual(line.available_qty, 6 if invoice else 10)
+            document = self.bill((line, amount), source=invoice)
+            with patch.object(type(moves), '_boq_event', side_effect=RuntimeError('event failed')):
+                with self.assertRaisesRegex(RuntimeError, 'event failed'):
+                    document.action_post()
+            self.assertEqual(document.state, 'draft')
+            self.assertEqual(self.c.held_amount, 0)
+            document.action_post()
+            if not invoice:
+                invoice = document
+        self.balances(1000, 400, 200, 200, 0, 200, 600)
+        release = self.wiz('release', allocation_id=document.boq_allocation_ids.id)
+        with patch.object(type(cert), '_remind', side_effect=RuntimeError('reminder failed')):
+            with self.assertRaisesRegex(RuntimeError, 'reminder failed'):
+                release.action_confirm()
+        self.balances(1000, 400, 200, 200, 0, 200, 600)
+        release.action_confirm()
+        self.balances(1000, 400, 200, 200, 0, 0, 800)
 
     def test_payment_and_unrelated_invoice(self):
         self.setup_contract(10, 100)
@@ -635,12 +676,22 @@ class TestFinanceConcurrency(test_measurement_concurrency.TransactionCase):
             race(lambda env:env['account.move'].browse(inv).action_post() if env is ea else
                  env['account.move'].browse(inv).button_cancel())
             credit=generate(inv)
-            ea['account.move'].browse(credit).action_post()
-            a.commit()
-            eb.invalidate_all()
+            race(lambda env:env['account.move'].browse(credit).action_post() if env is ea else
+                 env['account.move'].browse(credit).button_cancel())
             compete(lambda n:wizard(ea,contract(ea),'release',
                  allocation_id=ea['account.move'].browse(credit).boq_allocation_ids.id))
             self.assertEqual(contract(ea).available_amount,4000)
+            # A second manager prepares the reversal. Two independent approval
+            # requests must produce only one reversal and one physical hold.
+            author = ea['res.users'].browse(preparer.id)
+            author.sudo().write({'group_ids': [Command.link(ea.ref(P+'group_manager').id)]})
+            segment = ea['gt.boq.certificate'].browse(certs[0]).line_ids
+            request = wizard(ea(user=author), contract(ea), 'reverse', segment_id=segment.id)
+            reversal = request.env['gt.boq.certificate'].browse(request.action_confirm()['res_id'])
+            reversal.action_submit()
+            compete(lambda n: wizard(ea, contract(ea), 'approved', certificate_id=reversal.id))
+            self.assertEqual(contract(ea).available_amount, 0)
+            self.assertEqual(segment.allocation_event_id.held, 400)
             a.rollback()
 
 
