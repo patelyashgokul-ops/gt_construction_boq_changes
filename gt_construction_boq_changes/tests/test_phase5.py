@@ -29,7 +29,7 @@ class TestControl(test_phase3.VariationCase, HttpCase):
         cls.users['billing'].group_ids += cls.env.ref('account.group_account_invoice')
 
     def dashboard(self, user='manager', **filters):
-        return self.model('contract',user).control_center(dict(id=str(self.c.id),**filters))
+        return self.model('contract',user).control_center({'id':str(self.c.id),**filters})
 
     def render(self, kind, doc):
         report = self.env['ir.actions.report'].with_user(self.users['manager'])
@@ -116,6 +116,61 @@ class TestControl(test_phase3.VariationCase, HttpCase):
         self.assertFalse(any(m['key']=='available_amount' for m in data['metrics']))
         self.assertIn('Reconciliation required',data['rows'][0]['reason'])
 
+    def test_review_lifecycle(self):
+        self.setup_contract()
+        rules = self.model('reminder','admin')
+        rules.create([dict(category=k,days=0) for k in (
+            'Measurement approval','Variation approval','Certificate approval',
+            'Unbilled certificate','Draft invoice','Credit disposition')])
+        def check(record, prefix):
+            for _ in range(2):
+                rules.sudo()._cron_reviews()
+            matches = record.sudo().activity_ids.filtered(lambda a:(a.summary or '').startswith(prefix))
+            self.assertEqual(len(matches),1)
+            self.assertIn('scheduled review',str(matches.note))
+            return matches
+        sheet = self.verify_measurement(self.measurement(self.c,self.i,50))
+        task = check(sheet,'BOQ measurement: ')
+        manual = sheet.sudo().activity_schedule('mail.mail_activity_data_todo',summary='Manual visit',
+            user_id=self.users['manager'].id)
+        self.approve_measurement(sheet,verified=True)
+        self.assertFalse(task.exists())
+        self.assertTrue(manual.exists())
+        v = self.draft()
+        v.action_submit()
+        check(v,'BOQ variation / ')
+        cert = self.prepare((sheet.line_ids.allocation_ids,50))
+        cert.action_submit()
+        review = check(cert,'BOQ review / ')
+        self.wiz('approved',certificate_id=cert.id).action_confirm()
+        self.assertFalse(review.exists())
+        unbilled = check(cert,'BOQ unbilled / ')
+        invoice = self.bill((cert.line_ids,50))
+        self.assertFalse(unbilled.exists())
+        posting = check(self.c,f'BOQ move {invoice.id} / ')
+        invoice.action_post()
+        self.assertFalse(posting.exists())
+        credit = self.bill((cert.line_ids,1),source=invoice)
+        credit.action_post()
+        a = credit.boq_allocation_ids
+        decision = check(self.c,f'BOQ credit {a.id} / ')
+        self.wiz('release',allocation_id=a.id).action_confirm()
+        self.assertFalse(decision.exists())
+        check(cert,'BOQ unbilled / ')
+
+    def test_cron_and_staleness(self):
+        self.setup_contract()
+        v = self.send(self.draft())
+        self.accept()
+        self.assertTrue(v.stale)
+        count = len(v.sudo().mail_ids)
+        self.model('reminder','admin').create(dict(category='Client follow-up',days=0,email_clients=True))
+        start = perf_counter()
+        self.assertIs(self.env.ref(P+'cron_reviews').method_direct_trigger(),True)
+        _logger.info('P5 scheduled action %.3fs',perf_counter()-start)
+        self.assertEqual(len(v.sudo().mail_ids),count)
+        self.denied(lambda:v.action_client_reminder(v.proposal_version))
+
     def test_reversal_consumes_credit(self):
         self.setup_contract()
         e = self.measure(10).line_ids.allocation_ids
@@ -199,6 +254,50 @@ class TestControl(test_phase3.VariationCase, HttpCase):
         self.grant.action_revoke()
         self.assertEqual(self.url_open(link).status_code,404)
 
+    def test_direct_routes(self):
+        self.setup_contract()
+        for user in (self.users['viewer'],self.outsider):
+            self.authenticate(user.login,user.login)
+            for kind in ('html','pdf'):
+                result = self.url_open(f'/report/{kind}/{P}print_summary/{self.c.id}',timeout=120)
+                self.assertNotIn(b'Net posted billing',result.content)
+                self.assertFalse(result.content.startswith(b'%PDF'))
+                self.assertGreaterEqual(result.status_code,400)
+
+    def test_historical_print(self):
+        self.setup_contract()
+        manager = self.users['manager']
+        report = self.env['ir.actions.report'].with_user(manager)
+        def items(kind,doc):
+            return report._statement(kind,kind,doc.with_user(manager))['tables']
+        rev = self.c.current_revision_id
+        m = self.measure(500)
+        cert = self.certify((m.line_ids.allocation_ids,50))
+        docs = [('original',self.c),('history',rev),('measurement',m),('certificate',cert)]
+        snapshot = [items(*pair) for pair in docs]
+        self.accept()
+        self.bill((cert.line_ids,50)).action_post()
+        self.assertEqual([items(*pair) for pair in docs],snapshot)
+        wizard = self.model('compare','manager').create(dict(contract_id=self.c.id,
+            before_id=self.c.current_revision_id.id,after_id=rev.id))
+        self.denied(lambda:items('comparison',wizard))
+
+    def test_long_boq(self):
+        self.c = self.contract(currency_id=self.currency.id)
+        section = self.section(self.c)
+        self.model('item').create([dict(contract_id=self.c.id,section_id=section.id,code=f'C{n:03}',
+            product_id=self.product.id,uom_id=self.unit.id,name='Concrete work',
+            description='Concrete for foundation and retaining wall. '*4,quantity=5,unit_rate=10.125)
+            for n in range(42)])
+        self.approve(self.c)
+        report = self.env['ir.actions.report'].with_user(self.users['manager'])
+        if os.getenv('GT097_RENDER')=='1':
+            pdf,typ = report.with_context(force_report_rendering=True)._render_qweb_pdf(P+'pdf_original',self.c.ids)
+            self.assertEqual(typ,'pdf')
+            (Path(__file__).resolve().parents[1]/'.test'/'p5_long.pdf').write_bytes(pdf)
+        content = report._render_qweb_html(P+'pdf_original',self.c.ids)[0]
+        self.assertIn(b'C041',content)
+
     def test_contract_views(self):
         for user in self.users:
             model = self.model('contract',user)
@@ -248,3 +347,4 @@ class TestReviewLock(TransactionCase):
                 a.rollback()
                 ea['gt.boq.reminder'].browse(rid).unlink()
                 a.commit()
+
