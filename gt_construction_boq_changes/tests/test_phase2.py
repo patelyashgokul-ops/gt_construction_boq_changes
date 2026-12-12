@@ -562,6 +562,10 @@ class TestPhase2(MeasurementCase):
         self.assertEqual(m.line_ids.current_quantity, 12)
         self.denied(w.action_add)
         self.denied(lambda: w.with_user(self.outsider).action_add())
+        self.denied(lambda: self.model('add.items', 'surveyor').with_user(self.outsider).create({'measurement_id': m.id}))
+        self.denied(lambda: self.model('add.items.line', 'surveyor').with_user(self.outsider).create({
+            'wizard_id': w.id, 'boq_item_id': i.id, 'current_quantity': 1}))
+        self.denied(lambda: w.line_ids.write({'original_quantity': 999}))
 
     def test_p2_t54_correction_wizard(self):
         c, i = self.active_contract()
@@ -578,6 +582,10 @@ class TestPhase2(MeasurementCase):
         w.invalidate_recordset()
         self.assertEqual(w.remaining_quantity, 80)
         self.denied(lambda: w.with_user(self.outsider).action_create())
+        self.denied(lambda: self.model('correction.wizard', 'surveyor').with_user(self.outsider).create({
+            'measurement_id': m.id, 'source_line_id': m.line_ids.id, 'correction_quantity': 1,
+            'reason': 'Unrelated source', 'evidence_reference': 'Unauthorized'}))
+        self.denied(lambda: w.write({'contract_id': c.id}))
         opened = m.with_user(self.users['engineer']).action_correction()
         w2 = self.model('correction.wizard', 'engineer').browse(opened['res_id'])
         self.assertTrue(w2.exists())

@@ -1,7 +1,7 @@
 # Copyright 2026 Golok Technology. License OPL-1.
 from odoo import api, fields, models, Command
-from odoo.exceptions import ValidationError
-from .boq import role
+from odoo.exceptions import AccessError, ValidationError
+from .boq import reject, role
 
 
 class AddItems(models.TransientModel):
@@ -9,10 +9,46 @@ class AddItems(models.TransientModel):
     _description = 'Add BOQ Items'
 
     measurement_id = fields.Many2one('gt.boq.measurement', required=True)
-    contract_id = fields.Many2one(related='measurement_id.contract_id')
+    contract_id = fields.Many2one(related='measurement_id.contract_id', compute_sudo=False)
     section_id = fields.Many2one('gt.boq.section', domain="[('contract_id', '=', contract_id)]")
     item_ids = fields.Many2many('gt.boq.item', domain="[('contract_id', '=', contract_id), ('section_id', '=?', section_id)]")
     line_ids = fields.One2many('gt.boq.add.items.line', 'wizard_id')
+
+    _inputs = {'measurement_id', 'section_id', 'item_ids', 'line_ids'}
+
+    def _validate_selection(self):
+        self.check_access('write')
+        self.measurement_id._draft()
+        if any(w.measurement_id.measurement_type != 'standard' for w in self):
+            raise ValidationError('Add Items requires an owned standard draft measurement.')
+        self.item_ids.check_access('read')
+        self.section_id.check_access('read')
+        for w in self:
+            if any(i.contract_id != w.contract_id for i in w.item_ids) or (
+                    w.section_id and w.section_id.contract_id != w.contract_id):
+                raise ValidationError('Select items and sections belonging to this measurement contract.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        role(self.env, 'engineer', 'surveyor')
+        reject(self.env.context, {'default_' + f for f in set(self._fields) - self._inputs})
+        defaults = self.default_get(['measurement_id'])
+        prepared = [{**defaults, **v} for v in vals_list]
+        for vals in prepared:
+            reject(vals, set(self._fields) - self._inputs)
+        self.env['gt.boq.measurement'].browse(sorted({v.get('measurement_id') for v in prepared if v.get('measurement_id')}))._draft()
+        records = super().create(prepared)
+        records._validate_selection()
+        return records
+
+    def write(self, vals):
+        reject(vals, set(self._fields) - self._inputs)
+        self._validate_selection()
+        if 'measurement_id' in vals:
+            raise AccessError('Open another wizard to change its measurement.')
+        result = super().write(vals)
+        self._validate_selection()
+        return result
 
     def action_load(self):
         self.ensure_one()
@@ -48,29 +84,59 @@ class AddItemsLine(models.TransientModel):
 
     wizard_id = fields.Many2one('gt.boq.add.items', required=True, ondelete='cascade')
     boq_item_id = fields.Many2one('gt.boq.item', required=True)
-    code = fields.Char(related='boq_item_id.code')
-    description = fields.Char(related='boq_item_id.name')
-    section_id = fields.Many2one(related='boq_item_id.section_id')
-    uom_id = fields.Many2one(related='boq_item_id.uom_id')
-    original_quantity = fields.Float(related='boq_item_id.quantity', digits='Product Unit')
-    authorized_quantity = fields.Float(related='boq_item_id.authorized_quantity', digits='Product Unit')
-    previous_quantity = fields.Float(related='boq_item_id.measured_quantity', digits='Product Unit')
-    remaining_quantity = fields.Float(related='boq_item_id.remaining_quantity', digits='Product Unit')
+    code = fields.Char(related='boq_item_id.code', compute_sudo=False)
+    description = fields.Char(related='boq_item_id.name', compute_sudo=False)
+    section_id = fields.Many2one(related='boq_item_id.section_id', compute_sudo=False)
+    uom_id = fields.Many2one(related='boq_item_id.uom_id', compute_sudo=False)
+    original_quantity = fields.Float(related='boq_item_id.quantity', compute_sudo=False, digits='Product Unit')
+    authorized_quantity = fields.Float(related='boq_item_id.authorized_quantity', compute_sudo=False, digits='Product Unit')
+    previous_quantity = fields.Float(related='boq_item_id.measured_quantity', compute_sudo=False, digits='Product Unit')
+    remaining_quantity = fields.Float(related='boq_item_id.remaining_quantity', compute_sudo=False, digits='Product Unit')
     current_quantity = fields.Float(digits='Product Unit', help='Enter actual incremental work; never prefilled with remaining scope.')
     work_location = fields.Char()
 
+    _inputs = {'wizard_id', 'boq_item_id', 'current_quantity', 'work_location'}
+
+    def _validate_selection(self):
+        self.wizard_id._validate_selection()
+        self.boq_item_id.check_access('read')
+        if any(l.boq_item_id.contract_id != l.wizard_id.contract_id for l in self):
+            raise ValidationError('Select an item belonging to the wizard contract.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        role(self.env, 'engineer', 'surveyor')
+        reject(self.env.context, {'default_' + f for f in set(self._fields) - self._inputs})
+        defaults = self.default_get(['wizard_id', 'boq_item_id'])
+        prepared = [{**defaults, **v} for v in vals_list]
+        for vals in prepared:
+            reject(vals, set(self._fields) - self._inputs)
+        parents = self.env['gt.boq.add.items'].browse(sorted({v.get('wizard_id') for v in prepared if v.get('wizard_id')}))
+        parents._validate_selection()
+        self.env['gt.boq.item'].browse(sorted({v.get('boq_item_id') for v in prepared if v.get('boq_item_id')})).check_access('read')
+        records = super().create(prepared)
+        records._validate_selection()
+        return records
+
+    def write(self, vals):
+        self.check_access('write')
+        reject(vals, set(self._fields) - self._inputs)
+        self._validate_selection()
+        if {'wizard_id', 'boq_item_id'} & set(vals):
+            raise AccessError('Selected wizard lines cannot be reparented or reassigned.')
+        return super().write(vals)
 
 class CorrectionWizard(models.TransientModel):
     _name = 'gt.boq.correction.wizard'
     _description = 'Create Quantity Correction'
 
     measurement_id = fields.Many2one('gt.boq.measurement', required=True)
-    contract_id = fields.Many2one(related='measurement_id.contract_id')
+    contract_id = fields.Many2one(related='measurement_id.contract_id', compute_sudo=False)
     source_line_id = fields.Many2one('gt.boq.measurement.line', required=True,
         domain="[('measurement_id', '=', measurement_id), ('measurement_state', '=', 'approved'), ('measurement_type', '=', 'standard')]")
-    boq_item_id = fields.Many2one(related='source_line_id.boq_item_id')
-    uom_id = fields.Many2one(related='source_line_id.uom_id')
-    original_quantity = fields.Float(related='source_line_id.approved_quantity_snapshot', digits='Product Unit')
+    boq_item_id = fields.Many2one(related='source_line_id.boq_item_id', compute_sudo=False)
+    uom_id = fields.Many2one(related='source_line_id.uom_id', compute_sudo=False)
+    original_quantity = fields.Float(related='source_line_id.approved_quantity_snapshot', compute_sudo=False, digits='Product Unit')
     corrected_quantity = fields.Float(compute='_compute_remaining', digits='Product Unit')
     remaining_quantity = fields.Float(compute='_compute_remaining', digits='Product Unit')
     correction_quantity = fields.Float(required=True, digits='Product Unit')
@@ -80,6 +146,44 @@ class CorrectionWizard(models.TransientModel):
     evidence_reference = fields.Char()
     attachment_ids = fields.Many2many('ir.attachment', string='Supporting Evidence')
     measurement_date = fields.Date(required=True, default=fields.Date.context_today)
+
+    _inputs = {'measurement_id', 'source_line_id', 'correction_quantity', 'reason', 'evidence_reference',
+               'attachment_ids', 'measurement_date'}
+
+    def _validate_source(self):
+        role(self.env, 'engineer', 'surveyor')
+        self.check_access('write')
+        self.measurement_id.check_access('read')
+        self.source_line_id.check_access('read')
+        for w in self:
+            if w.measurement_id.state != 'approved' or w.measurement_id.measurement_type != 'standard' or (
+                    w.source_line_id.measurement_id != w.measurement_id):
+                raise ValidationError('Select an approved standard measurement and its source line.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        role(self.env, 'engineer', 'surveyor')
+        reject(self.env.context, {'default_' + f for f in set(self._fields) - self._inputs})
+        defaults = self.default_get(['measurement_id', 'source_line_id'])
+        prepared = [{**defaults, **v} for v in vals_list]
+        for vals in prepared:
+            reject(vals, set(self._fields) - self._inputs)
+        self.env['gt.boq.measurement'].browse(sorted({v.get('measurement_id') for v in prepared if v.get('measurement_id')})).check_access('read')
+        self.env['gt.boq.measurement.line'].browse(sorted({v.get('source_line_id') for v in prepared if v.get('source_line_id')})).check_access('read')
+        records = super().create(prepared)
+        records._validate_source()
+        return records
+
+    def write(self, vals):
+        reject(vals, set(self._fields) - self._inputs)
+        self._validate_source()
+        if 'measurement_id' in vals:
+            raise AccessError('Open another wizard to change its original measurement.')
+        if vals.get('source_line_id'):
+            self.env['gt.boq.measurement.line'].browse(vals['source_line_id']).check_access('read')
+        result = super().write(vals)
+        self._validate_source()
+        return result
 
     def _draft(self):
         """Authorize private temporary evidence without unlocking its source."""
