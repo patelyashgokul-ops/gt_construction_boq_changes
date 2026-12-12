@@ -133,7 +133,7 @@ class Variation(models.Model):
     _review = {'review_notes', 'decision_reason'}
 
     name = fields.Char(required=True, string='Title')
-    reference = fields.Char(required=True, readonly=True, index=True)
+    reference = fields.Char(required=True, readonly=True, index=True, default='New')
     contract_id = fields.Many2one('gt.boq.contract', required=True, ondelete='restrict', index=True,
                                  domain="[('state','=','active'), ('active','=',True)]")
     company_id = fields.Many2one(related='contract_id.company_id', store=True, index=True)
@@ -143,7 +143,8 @@ class Variation(models.Model):
     variation_date = fields.Date(required=True, default=fields.Date.context_today)
     description = fields.Text()
     change_reason = fields.Text(required=True)
-    requested_by_id = fields.Many2one('res.users', readonly=True, required=True, ondelete='restrict')
+    requested_by_id = fields.Many2one('res.users', readonly=True, required=True, ondelete='restrict',
+                                      default=lambda self: self.env.user)
     responsible_user_id = fields.Many2one(related='contract_id.manager_id')
     state = fields.Selection([(k, k.replace('_', ' ').title()) for k in
         ('draft', *PENDING, 'approved', 'rejected', 'cancelled')], default='draft', readonly=True, required=True, index=True)
