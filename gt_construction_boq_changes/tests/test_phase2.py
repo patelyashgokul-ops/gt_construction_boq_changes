@@ -345,6 +345,10 @@ class TestPhase2(MeasurementCase):
     def test_p2_t30_technical_fields(self):
         c, i = self.active_contract()
         m = self.measurement(c, i)
+        self.denied(lambda: m.write({'name': 'Mixed input bypass', 'excess_acknowledged': True,
+                                     'approval_reference': 'Engineer supplied approval'}))
+        self.assertFalse(m.excess_acknowledged)
+        self.assertFalse(m.approval_reference)
         for vals in ({'state': 'approved'}, {'approval_snapshot': '{}'}, {'approved_by_id': self.users['manager'].id},
                      {'company_id': self.company.id}, {'approval_sequence': 99}):
             self.denied(lambda: m.write(vals))

@@ -252,7 +252,9 @@ class Measurement(models.Model):
         self.check_access('write')
         if any(m.state in ('approved', 'cancelled', 'rejected') for m in self):
             raise AccessError('Historical measurements are immutable. Create a new sheet or correction.')
-        if set(vals) <= self._review:
+        if set(vals) & self._review:
+            if set(vals) - self._review:
+                raise AccessError('Review inputs must be edited separately from draft measurement data.')
             role(self.env, 'surveyor', 'manager')
             if {'approval_reference', 'excess_acknowledged'} & set(vals):
                 role(self.env, 'manager')
