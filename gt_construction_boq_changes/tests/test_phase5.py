@@ -327,15 +327,27 @@ class TestControl(test_phase3.VariationCase, HttpCase):
     def test_headless(self):
         if not os.getenv('GT097_HEADLESS'):
             self.skipTest('Enable GT097_HEADLESS for isolated Chromium tests.')
+        from base64 import b64decode
+        from odoo.tests.common import ChromeBrowser
+
+        original = ChromeBrowser._wait_code_ok
+
+        def capture(browser, *args, **kwargs):
+            result = original(browser,*args,**kwargs)
+            frame = browser.take_screenshot('boq_center_').result(timeout=30)
+            (Path(__file__).resolve().parents[1]/'.test'/'p5_dashboard.png').write_bytes(b64decode(frame['data']))
+            return result
+
         self.setup_contract()
-        self.browser_js('/odoo/action-%s'%self.env.ref(P+'center').id, """
+        with patch.object(ChromeBrowser,'_wait_code_ok',capture):
+            self.browser_js('/odoo/action-%s'%self.env.ref(P+'center').id, """
             const root = document.querySelector('.o_boq_center');
             if (!root.innerText.includes('Available to invoice') || !root.querySelector('article details')) {
                 throw new Error('Missing current contract data');
             }
             if (root.scrollWidth > root.clientWidth + 2) throw new Error('Horizontal overflow');
             console.log('test successful');
-        """, ready="document.querySelector('.o_boq_center article details')", login=self.users['manager'].login, timeout=180)
+            """, ready="Boolean(document.querySelector('.o_boq_center article details'))", login=self.users['manager'].login, timeout=180)
 
 
 @tagged('post_install','-at_install')
