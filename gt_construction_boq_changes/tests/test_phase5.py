@@ -299,6 +299,26 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             before_id=self.c.current_revision_id.id,after_id=rev.id))
         self.denied(lambda:items('comparison',wizard))
 
+    def test_print_variants(self):
+        self.company.logo = False
+        self.partner.name = 'North District Concrete and Infrastructure Development Partnership ' * 3
+        draft = self.contract(currency_id=self.currency.id)
+        self.item(draft,unit_rate=0)
+        self.setup_contract()
+        v = self.send(self.draft('rate',20,6000,[(self.w.tranche_ids,20)]))
+        self.decide(v)
+        self.assertEqual(v.net_variation_amount,-10000)
+        report = self.env['ir.actions.report'].with_user(self.users['manager'])
+        for kind,doc,key,expected in [('original',draft,'draft',b'DRAFT'),
+                                     ('variation',v,'negative',b'10,000')]:
+            ref = P+'pdf_'+kind
+            self.assertIn(expected,report._render_qweb_html(ref,doc.ids)[0])
+            if os.getenv('GT097_RENDER')=='1':
+                pdf,typ = report.with_context(force_report_rendering=True)._render_qweb_pdf(ref,doc.ids)
+                self.assertEqual(typ,'pdf')
+                self.assertTrue(pdf.startswith(b'%PDF'))
+                (Path(__file__).resolve().parents[1]/'.test'/('p5_'+key+'.pdf')).write_bytes(pdf)
+
     def test_long_boq(self):
         self.c = self.contract(currency_id=self.currency.id)
         section = self.section(self.c)
@@ -477,26 +497,6 @@ class TestBalanceChanges(test_phase3.VariationCase):
     prepare = test_phase4.TestFinance.prepare
     certify = test_phase4.TestFinance.certify
     bill = test_phase4.TestFinance.bill
-
-    def test_print_variants(self):
-        self.company.logo = False
-        self.partner.name = 'North District Concrete and Infrastructure Development Partnership ' * 3
-        draft = self.contract(currency_id=self.currency.id)
-        self.item(draft,unit_rate=0)
-        self.setup_contract()
-        v = self.send(self.draft('rate',20,6000,[(self.w.tranche_ids,20)]))
-        self.decide(v)
-        self.assertEqual(v.net_variation_amount,-10000)
-        report = self.env['ir.actions.report'].with_user(self.users['manager'])
-        for kind,doc,key,expected in [('original',draft,'draft',b'DRAFT'),
-                                     ('variation',v,'negative',b'10,000')]:
-            ref = P+'pdf_'+kind
-            self.assertIn(expected,report._render_qweb_html(ref,doc.ids)[0])
-            if os.getenv('GT097_RENDER')=='1':
-                pdf,typ = report.with_context(force_report_rendering=True)._render_qweb_pdf(ref,doc.ids)
-                self.assertEqual(typ,'pdf')
-                self.assertTrue(pdf.startswith(b'%PDF'))
-                (Path(__file__).resolve().parents[1]/'.test'/('p5_'+key+'.pdf')).write_bytes(pdf)
 
     def test_refresh_and_counts(self):
         self.journal = test_phase4.setup_chart(self.env)
