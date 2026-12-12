@@ -285,6 +285,8 @@ class TestPhase2(MeasurementCase):
         self.assertTrue(m.has_excess_quantity)
         self.assertEqual(m.line_ids.current_quantity, 530)
         self.assertIn(i, self.model('item').search([('excess_quantity', '>', 0)]))
+        self.assertIn(i, self.model('item').search([('latest_measurement_date', '=', '2026-06-15')]))
+        self.assertNotIn(i, self.model('item').search([('latest_measurement_date', '>', '2026-06-15')]))
 
     def test_p2_t25_stale_verification(self):
         c, i = self.active_contract()

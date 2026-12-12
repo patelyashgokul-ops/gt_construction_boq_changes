@@ -87,7 +87,7 @@
     </list></field>
   </record>
   <record id="excess_item_search" model="ir.ui.view"><field name="name">gt.boq.item.excess.search</field><field name="model">gt.boq.item</field>
-    <field name="arch" type="xml"><search><field name="contract_id"/><field name="project_id"/><field name="partner_id"/><field name="manager_id"/><field name="company_id" groups="base.group_multi_company"/>
+    <field name="arch" type="xml"><search><field name="contract_id"/><field name="project_id"/><field name="partner_id"/><field name="manager_id"/><field name="latest_measurement_date"/><field name="company_id" groups="base.group_multi_company"/>
       <filter name="approved_excess" string="Approved Excess" domain="[('excess_quantity','&gt;',0)]"/>
       <filter name="projected_excess" string="Projected Excess" domain="[('projected_excess_quantity','&gt;',0)]"/>
       <group><filter name="project" string="Project" context="{'group_by':'project_id'}"/><filter name="customer" string="Customer" context="{'group_by':'partner_id'}"/><filter name="manager" string="Manager" context="{'group_by':'manager_id'}"/><filter name="company" string="Company" context="{'group_by':'company_id'}"/></group>

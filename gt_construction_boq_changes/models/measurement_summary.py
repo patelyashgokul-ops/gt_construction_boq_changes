@@ -32,7 +32,7 @@ class ItemMeasurementSummary(models.Model):
     projected_excess_quantity = fields.Float(compute='_compute_measurement_summary', search='_search_projected_excess', digits='Product Unit')
     physical_progress = fields.Float(compute='_compute_measurement_summary', string='Physical Progress (%)')
     progress_applicable = fields.Boolean(compute='_compute_measurement_summary')
-    latest_measurement_date = fields.Date(compute='_compute_measurement_summary')
+    latest_measurement_date = fields.Date(compute='_compute_measurement_summary', search='_search_latest_measurement_date')
     quantity_status = fields.Selection([('within', 'Within Limit'), ('full', 'Fully Measured'),
                                         ('excess', 'Excess Measurement')], compute='_compute_measurement_summary')
 
@@ -79,6 +79,28 @@ class ItemMeasurementSummary(models.Model):
 
     def _search_projected_excess(self, operator, value):
         return self._search_quantity('projected_excess_quantity', operator, value)
+
+    def _search_latest_measurement_date(self, operator, value):
+        from odoo.exceptions import UserError
+        if operator not in ('=', '!=', '>', '>=', '<', '<=', 'in', 'not in'):
+            raise UserError('Use a date or date range to filter latest measurements.')
+        values = value if operator in ('in', 'not in') else [value]
+        dates = [fields.Date.to_date(v) if v else False for v in values]
+        items = self.search([])
+        latest = {item.id: date for item, date in self.env['gt.boq.measurement.line']._read_group(
+            [('boq_item_id', 'in', items.ids), ('measurement_state', '=', 'approved')],
+            ['boq_item_id'], ['measurement_date:max'])}
+        def matches(item):
+            actual = latest.get(item.id, False)
+            if operator in ('=', 'in'):
+                return actual in dates
+            if operator in ('!=', 'not in'):
+                return actual not in dates
+            if not actual or not dates[0]:
+                return False
+            return {'>': actual > dates[0], '>=': actual >= dates[0],
+                    '<': actual < dates[0], '<=': actual <= dates[0]}[operator]
+        return [('id', 'in', items.filtered(matches).ids)]
 
     def action_measurements(self):
         self.ensure_one()
