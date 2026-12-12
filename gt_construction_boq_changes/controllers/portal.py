@@ -4,7 +4,8 @@ import json
 from odoo import http
 from odoo.addons.portal.controllers.portal import CustomerPortal
 from odoo.exceptions import UserError
-from odoo.http import request, content_disposition
+from odoo.http import request
+from odoo.http.stream import content_disposition
 from odoo.tools import format_amount
 
 BASE = '/my/construction-variations'
