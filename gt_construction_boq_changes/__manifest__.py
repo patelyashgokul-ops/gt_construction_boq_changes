@@ -1,7 +1,7 @@
 {
     'name': 'Construction BOQ Changes',
-    'summary': 'Original construction BOQ, contract review and immutable baselines',
-    'version': '20.0.1.0.0',
+    'summary': 'Immutable BOQs, site measurements, quantity corrections and excess control',
+    'version': '20.0.2.0.0',
     'author': 'Golok Technology',
     'category': 'Services/Project',
     'license': 'OPL-1',
@@ -11,7 +11,8 @@
     'demo_url': 'mailto:patelyash.gokul@gmail.com?subject=Construction%20BOQ%20Changes%20-%20Schedule%20Demo',
     'depends': ['project', 'sale', 'uom', 'mail'],
     'data': ['security/groups.xml', 'security/ir.access.csv',
-             'security/rules.xml', 'views/boq_views.xml'],
+             'security/rules.xml', 'security/measurement_rules.xml',
+             'views/boq_views.xml', 'views/measurement_views.xml'],
     'application': True,
     'installable': True,
 }

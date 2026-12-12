@@ -432,6 +432,7 @@ class MeasurementLine(models.Model):
     company_id = fields.Many2one(related='measurement_id.company_id', store=True, index=True)
     measurement_type = fields.Selection(related='measurement_id.measurement_type', store=True, index=True)
     measurement_state = fields.Selection(related='measurement_id.state', store=True, index=True)
+    measurement_date = fields.Date(related='measurement_id.measurement_date', store=True, index=True)
     boq_item_id = fields.Many2one('gt.boq.item', required=True, ondelete='restrict', index=True,
                                  domain="[('contract_id', '=', contract_id)]")
     section_id = fields.Many2one(related='boq_item_id.section_id', store=True)

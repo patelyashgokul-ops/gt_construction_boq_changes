@@ -1,0 +1,119 @@
+# Copyright 2026 Golok Technology. License OPL-1.
+from odoo import api, fields, models
+
+
+class ItemMeasurementSummary(models.Model):
+    _inherit = 'gt.boq.item'
+
+    project_id = fields.Many2one(related='contract_id.project_id', store=True)
+    partner_id = fields.Many2one(related='contract_id.partner_id', store=True)
+    manager_id = fields.Many2one(related='contract_id.manager_id', store=True)
+    authorized_quantity = fields.Float(compute='_compute_measurement_summary', digits='Product Unit')
+    measured_quantity = fields.Float(compute='_compute_measurement_summary', digits='Product Unit')
+    pending_quantity = fields.Float(compute='_compute_measurement_summary', digits='Product Unit')
+    remaining_quantity = fields.Float(compute='_compute_measurement_summary', digits='Product Unit')
+    excess_quantity = fields.Float(compute='_compute_measurement_summary', search='_search_excess_quantity', digits='Product Unit')
+    projected_excess_quantity = fields.Float(compute='_compute_measurement_summary', search='_search_projected_excess', digits='Product Unit')
+    physical_progress = fields.Float(compute='_compute_measurement_summary', string='Physical Progress (%)')
+    progress_applicable = fields.Boolean(compute='_compute_measurement_summary')
+    latest_measurement_date = fields.Date(compute='_compute_measurement_summary')
+    quantity_status = fields.Selection([('within', 'Within Limit'), ('full', 'Fully Measured'),
+                                        ('excess', 'Excess Measurement')], compute='_compute_measurement_summary')
+
+    def _compute_measurement_summary(self):
+        service = self.env['gt.boq.quantity.service']
+        approved = self.filtered(lambda i: i.contract_id.state == 'active')
+        baseline = service._authorization(approved)
+        totals = service._totals(self)
+        pending = service._totals(self, pending=True)
+        dates = {item.id: date for item, date in self.env['gt.boq.measurement.line']._read_group(
+            [('boq_item_id', 'in', self.ids), ('measurement_state', '=', 'approved')],
+            ['boq_item_id'], ['measurement_id.measurement_date:max'])} if False else {}
+        # Grouping across a related path is not an aggregate API. Use a stored
+        # related work date on lines so this remains one access-filtered query.
+        for item, date in self.env['gt.boq.measurement.line']._read_group(
+                [('boq_item_id', 'in', self.ids), ('measurement_state', '=', 'approved')],
+                ['boq_item_id'], ['measurement_date:max']):
+            dates[item.id] = date
+        for item in self:
+            a = baseline.get(item.id, {}).get('quantity', item.quantity)
+            p = totals.get(item.id, 0)
+            item.authorized_quantity = a
+            item.measured_quantity = p
+            item.pending_quantity = pending.get(item.id, 0)
+            item.remaining_quantity = max(a - p, 0)
+            item.excess_quantity = max(p - a, 0)
+            item.projected_excess_quantity = max(p + item.pending_quantity - a, 0)
+            item.progress_applicable = bool(a)
+            item.physical_progress = p / a * 100 if a else 0
+            item.latest_measurement_date = dates.get(item.id)
+            item.quantity_status = 'excess' if item.uom_id.compare(p, a) > 0 else 'full' if item.uom_id.compare(p, a) == 0 else 'within'
+
+    def _search_quantity(self, field, operator, value):
+        # No privileged SQL: candidates and aggregates obey the user's rules.
+        # Phase 2 exposes positive excess filters; arbitrary numeric searches are
+        # deliberately rejected rather than returning misleading results.
+        if operator != '>' or value != 0:
+            from odoo.exceptions import UserError
+            raise UserError('Use the positive excess filters.')
+        candidates = self.search([('contract_id.state', '=', 'active')])
+        return [('id', 'in', candidates.filtered(lambda i: i[field] > 0).ids)]
+
+    def _search_excess_quantity(self, operator, value):
+        return self._search_quantity('excess_quantity', operator, value)
+
+    def _search_projected_excess(self, operator, value):
+        return self._search_quantity('projected_excess_quantity', operator, value)
+
+    def action_measurements(self):
+        self.ensure_one()
+        self.check_access('read')
+        return {'type': 'ir.actions.act_window', 'name': 'Approved Item Measurements',
+            'res_model': 'gt.boq.measurement', 'view_mode': 'list,form',
+            'domain': [('line_ids.boq_item_id', '=', self.id), ('state', '=', 'approved')]}
+
+
+class ContractMeasurementSummary(models.Model):
+    _inherit = 'gt.boq.contract'
+
+    measurement_count = fields.Integer(compute='_compute_measurement_counts')
+    pending_measurement_count = fields.Integer(compute='_compute_measurement_counts')
+    correction_count = fields.Integer(compute='_compute_measurement_counts')
+    excess_item_count = fields.Integer(compute='_compute_measurement_counts')
+
+    def _compute_measurement_counts(self):
+        counts = {c.id: [0, 0, 0] for c in self}
+        for c, state, kind, count in self.env['gt.boq.measurement']._read_group(
+                [('contract_id', 'in', self.ids)], ['contract_id', 'state', 'measurement_type'], ['__count']):
+            counts[c.id][0] += count
+            counts[c.id][1] += count if state in ('submitted', 'verified') else 0
+            counts[c.id][2] += count if kind == 'correction' else 0
+        items = self.env['gt.boq.item'].search([('contract_id', 'in', self.ids)])
+        items._compute_measurement_summary()
+        for c in self:
+            c.measurement_count, c.pending_measurement_count, c.correction_count = counts[c.id]
+            c.excess_item_count = len(items.filtered(lambda i: i.contract_id == c and i.excess_quantity > 0))
+
+    def action_measurements(self):
+        self.ensure_one()
+        self.check_access('read')
+        return {'type': 'ir.actions.act_window', 'name': 'Measurements', 'res_model': 'gt.boq.measurement',
+            'view_mode': 'list,form', 'domain': [('contract_id', '=', self.id)],
+            'context': {'default_contract_id': self.id}}
+
+    def action_pending_measurements(self):
+        action = self.action_measurements()
+        action['domain'].append(('state', 'in', ['submitted', 'verified']))
+        return action
+
+    def action_corrections(self):
+        action = self.action_measurements()
+        action['domain'].append(('measurement_type', '=', 'correction'))
+        return action
+
+    def action_excess_items(self):
+        self.ensure_one()
+        self.check_access('read')
+        action = self.env['ir.actions.act_window']._for_xml_id('gt_construction_boq_changes.action_excess_items')
+        action['domain'] = [('contract_id', '=', self.id), ('excess_quantity', '>', 0)]
+        return action

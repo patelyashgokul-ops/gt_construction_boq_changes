@@ -16,6 +16,10 @@ class Attachment(models.Model):
             message.check_access('read')
             if message.model != 'mail.message':
                 return self._boq_target({'res_model': message.model, 'res_id': message.res_id})
+        if model in ('gt.boq.measurement', 'gt.boq.measurement.line') and res_id:
+            record = self.env[model].browse(res_id)
+            record.check_access('read')
+            return record if model == 'gt.boq.measurement' else record.measurement_id
         if model in ('gt.boq.contract', 'gt.boq.section', 'gt.boq.item', 'gt.boq.evidence') and res_id:
             record = self.env[model].browse(res_id)
             record.check_access('read')
@@ -44,6 +48,9 @@ class Attachment(models.Model):
             contract = self._boq_target(old)
             target = self._boq_target({**old, **vals})
             if contract or target:
+                if contract and contract._name == 'gt.boq.measurement' and any(
+                        key in vals and vals[key] != old[key] for key in ('res_model', 'res_id')):
+                    raise AccessError('Measurement evidence cannot be reparented.')
                 if vals.get('public', attachment.public) or vals.get('access_token', attachment.access_token):
                     raise AccessError('BOQ evidence cannot be public or token accessible.')
                 if contract:

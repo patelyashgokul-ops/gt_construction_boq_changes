@@ -1,0 +1,38 @@
+<odoo>
+  <record id="measurement_company_rule" model="ir.access">
+    <field name="name">Measurement measurement company</field>
+    <field name="model_id" ref="model_gt_boq_measurement" />
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id', 'in', company_ids), ('company_id', 'in', user.company_ids.ids)]</field>
+  </record>
+  <record id="measurement_assignment_rule" model="ir.access">
+    <field name="name">Measurement measurement assignment</field>
+    <field name="model_id" ref="model_gt_boq_measurement" />
+    <field name="operation">crud</field>
+    <field name="domain">[(1, '=', 1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|', ('contract_id.manager_id', '=', user.id), ('contract_id.assigned_user_ids', 'in', [user.id])]</field>
+  </record>
+  <record id="measurement_billing_rule" model="ir.access">
+    <field name="name">Measurement measurement billing</field>
+    <field name="model_id" ref="model_gt_boq_measurement" />
+    <field name="operation">crud</field>
+    <field name="domain">[('state', '=', 'approved')] if user.has_group('gt_construction_boq_changes.group_billing') and not any(user.has_group('gt_construction_boq_changes.group_' + r) for r in ('engineer', 'surveyor', 'manager')) else [(1, '=', 1)]</field>
+  </record>
+  <record id="measurement_line_company_rule" model="ir.access">
+    <field name="name">Measurement measurement_line company</field>
+    <field name="model_id" ref="model_gt_boq_measurement_line" />
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id', 'in', company_ids), ('company_id', 'in', user.company_ids.ids)]</field>
+  </record>
+  <record id="measurement_line_assignment_rule" model="ir.access">
+    <field name="name">Measurement measurement_line assignment</field>
+    <field name="model_id" ref="model_gt_boq_measurement_line" />
+    <field name="operation">crud</field>
+    <field name="domain">[(1, '=', 1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|', ('contract_id.manager_id', '=', user.id), ('contract_id.assigned_user_ids', 'in', [user.id])]</field>
+  </record>
+  <record id="measurement_line_billing_rule" model="ir.access">
+    <field name="name">Measurement measurement_line billing</field>
+    <field name="model_id" ref="model_gt_boq_measurement_line" />
+    <field name="operation">crud</field>
+    <field name="domain">[('measurement_state', '=', 'approved')] if user.has_group('gt_construction_boq_changes.group_billing') and not any(user.has_group('gt_construction_boq_changes.group_' + r) for r in ('engineer', 'surveyor', 'manager')) else [(1, '=', 1)]</field>
+  </record>
+</odoo>
