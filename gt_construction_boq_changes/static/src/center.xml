@@ -1,0 +1,91 @@
+<templates xml:space="preserve">
+  <t t-name="gt_construction_boq_changes.ControlCenter">
+    <main class="o_boq_center o_action overflow-auto">
+      <t t-set="d" t-value="state.data"/>
+      <header class="d-flex flex-wrap align-items-center gap-2">
+        <h1 class="me-auto">Construction BOQ Control Center</h1>
+        <button class="btn btn-light" t-on-click="reset">Reset filters</button>
+        <button class="btn btn-primary" t-on-click="() => this.reload(state.page)">Refresh</button>
+      </header>
+      <details class="my-3"><summary>Workflow guide</summary>
+        <ol>
+          <li>Set company currency, sales journal, income accounts and tax-exclusive service products. Assign BOQ roles and project access. Administrators can add reminder schedules per company.</li>
+          <li>Create a contract with a manager and assigned reviewers. Enter original sections, items, units, quantities and rates. Submit and enter an independent approval reference to freeze the baseline.</li>
+          <li>Record site quantities, dates, locations and evidence. A surveyor verifies and a manager approves. Correct errors against the source. Excess records actual work beyond authority and cannot be certified.</li>
+          <li>Prepare a variation with the proposed quantities and rates. Select unused tranches for reductions or rate changes. Grant the customer’s portal user approval access. After internal review send the version for authenticated client approval. Return stale terms for revision.</li>
+          <li>Certify approved allocations by rate and reporting period. A separate manager approves. Billing officers preview and create drafts from available lines. Standard invoice posting is separate from payment collection.</li>
+          <li>Credit quantities against the original posted allocation. A manager releases the hold for rebilling or reviews reversal eligibility. Reconcile discrepancies on the contract before billing. Retention, advances and retrospective repricing are outside this workflow.</li>
+        </ol>
+      </details>
+      <div class="boq-grid" t-if="d">
+        <label t-foreach="d.options" t-as="o" t-key="o.key"><t t-out="o.label"/>
+          <select class="form-select" t-on-change="(ev) => this.filter(o.key, ev)">
+            <option value="" t-att-selected="!state.filters[o.key]">All</option>
+            <option t-foreach="o.choices" t-as="choice" t-key="choice[0]" t-att-value="choice[0]" t-att-selected="state.filters[o.key] === choice[0]" t-out="choice[1]"/>
+          </select>
+        </label>
+        <label>Search contracts<input class="form-control" type="search" t-att-value="state.filters.query || ''" t-on-change="(ev) => this.filter('query', ev)"/></label>
+        <label>Activity from<input class="form-control" type="date" t-att-value="state.filters.start || ''" t-on-change="(ev) => this.filter('start', ev)"/></label>
+        <label>Activity through<input class="form-control" type="date" t-att-value="state.filters.end || ''" t-on-change="(ev) => this.filter('end', ev)"/></label>
+      </div>
+      <p t-if="state.busy" role="status" class="mt-4">Loading contract balances…</p>
+      <p t-elif="state.error" role="alert" class="alert alert-danger">Unable to load this selection. Check access and dates, then refresh or reset.</p>
+      <p t-elif="!d.count" class="mt-4">No accessible contracts match these filters.</p>
+      <t t-else="">
+        <h2>Current balances · <t t-out="d.count"/> contracts <t t-out="d.currency"/></h2>
+        <p t-if="!d.currency">Select a currency for monetary totals. Activity shows counts, including allocation counts for accounting documents.</p>
+        <p t-if="d.warning" role="alert" class="alert alert-danger">Check billing integrity on <t t-out="d.warning"/> contracts. Available totals withheld.</p>
+        <div class="boq-grid">
+          <article t-foreach="d.metrics" t-as="m" t-key="m.label">
+            <t t-out="m.label"/><strong t-out="m.value"/>
+          </article>
+        </div>
+        <h2>Action required</h2>
+        <div class="boq-grid">
+          <button t-foreach="d.cards" t-as="a" t-key="a.label" t-att-class="a.count ? 'boq-open' : ''"
+            t-on-click="() => this.reload(state.page, a.label)">
+            <t t-out="a.label"/><strong t-out="a.count"/><span t-out="a.value"/>
+            <small t-if="a.since">Oldest · <t t-out="a.since"/> · <t t-out="a.manager"/></small>
+          </button>
+        </div>
+        <h2>Contracts requiring attention</h2>
+        <p t-if="!d.attention.length">No flagged contracts in this selection.</p>
+        <div class="boq-grid">
+          <button t-foreach="d.attention" t-as="a" t-key="a.id" t-on-click="() => this.contract(a.id)">
+            <b t-out="a.ref"/> · <t t-out="a.reason"/>
+          </button>
+        </div>
+        <h2>Commercial activity</h2>
+        <p>Monthly figures use UTC approval dates and accounting dates. Other charts show current balances and status.</p>
+        <p t-if="d.measurements !== null">Measurements approved in period · <t t-out="d.measurements"/></p>
+        <div class="boq-grid boq-charts">
+          <article t-foreach="d.charts" t-as="chart" t-key="chart.title">
+            <h3 t-out="chart.title"/>
+            <div t-foreach="chart.bars" t-as="bar" t-key="bar.label">
+              <t t-out="bar.label"/> · <b t-out="bar.value"/>
+              <div class="boq-line" t-att-style="'width:' + bar.width + '%'"/>
+            </div>
+          </article>
+        </div>
+        <h2>Contract overview</h2>
+        <label>Sort by
+          <select class="form-select mb-2" t-on-change="(ev) => this.sort(ev)">
+            <option value="reference">Reference</option><option value="contract_date desc">Latest first</option>
+            <option value="currency_id">Currency</option><option value="partner_id">Customer</option>
+          </select>
+        </label>
+        <article t-foreach="d.rows" t-as="row" t-key="row.id" class="mb-2">
+          <button class="btn btn-link" t-on-click="() => this.contract(row.id)" t-out="row.ref"/>
+          <t t-out="row.project"/> · <t t-out="row.customer"/> · <t t-out="row.manager"/> · <t t-out="row.currency"/>
+          <b t-out="row.reason"/>
+          <details t-if="row.metrics.length"><summary>Financial details · <t t-out="row.pending"/> pending variations</summary>
+            <div class="boq-grid"><div t-foreach="row.metrics" t-as="m" t-key="m.label"><t t-out="m.label"/> · <b t-out="m.value"/></div></div>
+          </details>
+        </article>
+        <button class="btn btn-light" t-att-disabled="!state.page" t-on-click="() => this.reload(state.page-1)">Previous</button>
+        <span class="mx-3" t-out="state.page+1"/>
+        <button class="btn btn-light" t-att-disabled="!d.more" t-on-click="() => this.reload(state.page+1)">Next</button>
+      </t>
+    </main>
+  </t>
+</templates>

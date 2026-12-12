@@ -1,0 +1,159 @@
+# Copyright 2026 Golok Technology. License OPL-1.
+import logging
+import os
+from pathlib import Path
+from time import perf_counter
+
+from odoo.tests import HttpCase, tagged
+from .common import P
+from . import test_phase3, test_phase4
+
+_logger = logging.getLogger(__name__)
+
+
+@tagged('post_install','-at_install')
+class TestControl(test_phase3.VariationCase, HttpCase):
+    wiz = test_phase4.TestFinance.wiz
+    prepare = test_phase4.TestFinance.prepare
+    certify = test_phase4.TestFinance.certify
+    bill = test_phase4.TestFinance.bill
+    page = test_phase3.TestPortal.page
+    http_approve = test_phase3.TestPortal.http_approve
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.journal = test_phase4.setup_chart(cls.env)
+        cls.users['billing'].group_ids += cls.env.ref('account.group_account_invoice')
+
+    def dashboard(self, user='manager', **filters):
+        return self.model('contract',user).control_center(dict(id=str(self.c.id),**filters))
+
+    def render(self, kind, doc):
+        report = self.env['ir.actions.report'].with_user(self.users['manager'])
+        ref = P+'pdf_'+kind
+        tick = perf_counter()
+        content = report._render_qweb_html(ref,doc.ids)[0]
+        self.assertIn(self.c.reference.encode(),content)
+        if os.getenv('GT097_RENDER')=='1':
+            pdf,typ = report.with_context(force_report_rendering=True)._render_qweb_pdf(ref,doc.ids)
+            self.assertEqual(typ,'pdf')
+            self.assertTrue(pdf.startswith(b'%PDF'))
+            (Path(__file__).resolve().parents[1]/'.test'/('p5_'+kind+'.pdf')).write_bytes(pdf)
+        _logger.info('P5 report %s %.3fs',kind,perf_counter()-tick)
+        return content
+
+    def test_filters(self):
+        self.setup_contract()
+        for user in self.users:
+            data = self.dashboard(user,company_id=str(self.company.id),project_id=str(self.project.id),
+                partner_id=str(self.partner.id),manager_id=str(self.users['manager'].id),state='active')
+            self.assertEqual(data['count'],1)
+            self.assertEqual(bool(data['metrics']),user in ('admin','manager','billing'))
+        for user in (self.client,self.other,self.outsider,self.env.ref('base.public_user')):
+            self.denied(lambda:self.c.with_user(user).control_center({'id':str(self.c.id)}))
+            self.denied(lambda:self.env['ir.actions.report'].with_user(user)._render_qweb_html(P+'pdf_summary',self.c.ids))
+        self.denied(lambda:self.dashboard(company_id=str(self.company2.id)))
+        self.denied(lambda:self.dashboard(bogus='test'))
+        self.denied(lambda:self.model('contract','viewer').control_center(drill='Billing integrity · contracts'))
+        action = self.model('contract','manager').control_center({'id':str(self.c.id)},drill='Active contracts')
+        self.assertEqual(self.env[action['res_model']].search(action['domain']),self.c)
+        self.contract(currency_id=self.currency.id)
+        self.assertFalse(self.dashboard(id='')['metrics'])
+        self.assertEqual(self.dashboard(id='',currency_id=str(self.currency.id))['metrics'][-1]['value'],'Not applicable')
+
+    def test_reminders(self):
+        self.setup_contract()
+        rules = self.model('reminder','admin')
+        self.denied(lambda:rules.create(dict(category='Verification',days=-1)))
+        self.denied(lambda:rules.create(dict(category='Verification',repeat=0)))
+        self.denied(lambda:rules.create(dict(category='Verification',company_id=self.company2.id)))
+        self.denied(lambda:rules.create(dict(category='Verification',fallback_id=self.client.id)))
+        rules.create(dict(category='Verification',days=0))
+        rule = rules.create(dict(category='Client follow-up',days=0))
+        m = self.measurement(self.c,self.i,1)
+        m.action_submit()
+        v = self.send(self.draft())
+        before = len(v.sudo().mail_ids)
+        for _ in range(2):
+            rules.sudo()._cron_reviews()
+        self.assertEqual(len(v.sudo().mail_ids),before)
+        self.assertEqual(len(v.activity_ids),1)
+        self.assertIn('scheduled review',str(v.activity_ids.note))
+        self.assertIn('scheduled review',str(m.sudo().activity_ids[:1].note))
+        rule.email_clients = True
+        self.denied(lambda:v.action_client_reminder(999))
+        for _ in range(2):
+            rules.sudo()._cron_reviews()
+        self.assertEqual(len(v.sudo().mail_ids),before+1,rule.result)
+        self.assertEqual(v.state,'awaiting_client')
+        self.decide(v)
+        self.denied(lambda:v.action_client_reminder(v.proposal_version))
+        self.assertFalse(v.activity_ids.filtered(lambda a:'scheduled review' in str(a.note)))
+
+    def test_reversal_consumes_credit(self):
+        self.setup_contract()
+        e = self.measure(10).line_ids.allocation_ids
+        l = self.certify((e,10)).line_ids
+        inv = self.bill((l,10))
+        inv.action_post()
+        credit = self.bill((l,10),source=inv)
+        credit.action_post()
+        a = credit.boq_allocation_ids
+        self.wiz('review',allocation_id=a.id).action_confirm()
+        self.assertEqual(l.held_amount,l.amount)
+        res = self.wiz('reverse',segment_id=l.id).action_confirm()
+        rev = self.model('certificate','manager').browse(res['res_id'])
+        rev.action_submit()
+        self.wiz('approved','admin',certificate_id=rev.id).action_confirm()
+        self.assertEqual(a.disposition,'consumed')
+        self.assertEqual((l.held_amount,l.available_amount,e.held),(0,0,10))
+        self.denied(self.wiz('release',allocation_id=a.id).action_confirm)
+        self.assertFalse(self.dashboard()['warning'])
+
+    def test_scenario(self):
+        self.setup_contract(unit=self.env.ref('uom.product_uom_cubic_meter'))
+        initial = self.c.current_revision_id
+        m,n = self.measure(350),self.measure(180)
+        self.assertEqual(self.w.excess_quantity,30)
+        self.render('excess',self.c)
+        v = self.send(self.draft())
+        self.assertEqual(self.c.pending_additions,350000)
+        self.authenticate(self.client.login,self.client.login)
+        self.http_approve(v)
+        self.assertEqual((self.w.authorized_quantity,self.w.remaining_quantity),(550,20))
+        self.http_approve(self.send(self.draft('rate',20,7500,[(self.w.tranche_ids[-1],20)])))
+        first = self.certify((m.line_ids.allocation_ids,350))
+        a,b = n.line_ids.allocation_ids.filtered('allocated')
+        second = self.certify((a,100),(b,20))
+        l = first.line_ids
+        inv = self.bill((l,200))
+        inv.action_post()
+        draft = self.bill((l,100))
+        credit = self.bill((l,20),source=inv)
+        credit.action_post()
+        keys = 'original_amount approved_net revised_amount allocated_value unmeasured uncertified_allocated certified_amount posted_amount credited_amount net_amount reserved_amount held_amount available_amount'.split()
+        values,bad = self.c.with_user(self.users['manager'])._balances_now()
+        self.assertFalse(bad)
+        self.assertEqual([values[k] for k in keys],[3250000,360000,3610000,3460000,150000,395000,3065000,
+            1300000,130000,1170000,650000,130000,1115000])
+        data = self.dashboard()
+        self.assertFalse(data['warning'])
+        self.assertEqual(data['measurements'],2)
+        self.assertEqual(data['metrics'],self.dashboard(end='2000-01-01')['metrics'])
+        self.assertEqual(self.dashboard(end='2000-01-01')['measurements'],0)
+        compare = self.model('compare','manager').create(dict(contract_id=self.c.id,before_id=initial.id,
+            after_id=self.c.current_revision_id.id))
+        for kind,doc in [('original',self.c),('revised',self.c),('history',initial),('comparison',compare),
+                         ('measurement',n),('variation',v),('certificate',second),('running',self.c),
+                         ('unbilled',self.c),('summary',self.c)]:
+            with self.subTest(kind=kind):
+                content = self.render(kind,doc)
+                if kind in ('running','unbilled','summary'):
+                    self.assertIn(b'1,115,000',content)
+        self.wiz('release',allocation_id=credit.boq_allocation_ids.id).action_confirm()
+        self.assertIn('1,245,000',str(self.dashboard()['metrics']))
+        draft.button_cancel()
+        self.assertIn('1,895,000',str(self.dashboard()['metrics']))
+        self.assertEqual(self.c.held_amount,0)
+        self.assertEqual(self.c.reserved_amount,0)
