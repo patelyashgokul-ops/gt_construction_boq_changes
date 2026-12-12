@@ -1,7 +1,57 @@
-# Construction BOQ Changes — Phase 1
+# Construction BOQ Changes — Phase 2
 
 Odoo 20 Community original construction BOQs, review, approval and immutable
 baseline evidence. Amounts are tax-exclusive. Sales order links are reference-only.
+
+Phase 2 adds incremental site measurements, independent verification and approval,
+partial quantity corrections, immutable measurement snapshots, supporting evidence,
+native entry wizards, assigned review activities and live per-item excess controls.
+Measurement approval records physical facts. It confers no commercial authorization,
+certification, revenue recognition or invoice eligibility. No invoices or variations
+are created. External reference uniqueness reduces duplicate references; it cannot
+establish that physical work was reported only once.
+
+Site Engineers and Surveyors prepare and edit their own assigned drafts. Surveyors
+verify submitted evidence; Contract Managers approve verified sheets prepared by
+someone else. Multiple roles never permit preparer self-approval. Billing Officers
+have read-only access to assigned approved measurements; viewers read permitted
+history. Administrators retain all workflow and historical immutability controls.
+
+Only approved standard quantities less approved source-linked corrections enter
+official actuals. Submitted and verified quantities appear separately as signed
+pending quantities. Original authorization and reference rates resolve centrally
+from Phase 1 approval snapshots; Phase 3 can extend this resolver. Per item,
+cumulative = previous + current (or previous - correction), remaining = max(authorized
+- cumulative, 0), excess = max(cumulative - authorized, 0). Incremental excess is
+the excess increase; corrections expose excess reduction. Physical progress may
+exceed 100%; undefined progress is identified separately. Incompatible units are
+never added into a contract quantity or physical progress total.
+
+All measurement mutations share the existing contract lock. Site Engineers do not
+receive contract write permissions: after real role, record and project checks,
+only the protected contract mutation counter is elevated for PostgreSQL snapshot
+serialization. Sequence setup and immutable audit insertion use the existing narrow
+elevations. Approval rechecks the quantity/rate/UoM verification fingerprint and
+requires renewed verification when stale. Normal business operations never commit.
+
+Approved sheets, lines, source links, audit records and evidence are immutable through
+ORM, imports and RPC. Supporting files remain private under parent access checks,
+including binary and ownership token paths. Correction wizard uploads belong to the
+owning transient wizard until securely transferred to its new draft measurement.
+Photos/files or an external evidence identifier are required before submission.
+Review notes and an approval reference are required for final approval; excess also
+requires the manager's explicit commercial-authorization acknowledgement.
+
+The Add BOQ Items wizard deliberately starts quantities at zero and requires actual
+entry before adding lines. Each BOQ item appears at most once per sheet; use separate
+sheets and locations for distinct work areas. Corrections refer only to approved
+standard source lines, never to another correction. Restoring work requires a new
+standard measurement with descriptive reference to the preceding correction.
+
+See `.test/phase2_report.md` and `.test/phase2_requirements_mapping.md` for actual
+executed checks, installation/upgrade evidence, performance observations and limits.
+UI verification uses real ORM view/field/action/menu contracts. Visual browser,
+CSS and responsive rendering are not verified, per the user's backend-only preference.
 
 The addon depends on Community `project`, `sale`, `mail`, and `uom`. `sale` brings
 Accounting and Portal transitively; this addon grants neither portal/public

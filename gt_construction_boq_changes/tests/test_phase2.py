@@ -132,7 +132,7 @@ class TestPhase2(MeasurementCase):
 
     def test_p2_t08_numeric(self):
         c, i = self.active_contract()
-        for qty in (0, -1, float('nan'), float('inf'), -float('inf')):
+        for qty in (0, -1, float('nan'), float('inf'), -float('inf'), 1e308):
             self.denied(lambda: self.measurement(c, i, quantity=qty))
         m = self.measurement(c, i)
         for qty in (0, -1, float('nan'), float('inf')):

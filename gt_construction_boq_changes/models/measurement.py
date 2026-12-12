@@ -58,9 +58,13 @@ class QuantityService(models.AbstractModel):
         result = dict.fromkeys(items.ids, 0.0)
         for item, kind, qty in grouped:
             result[item.id] += -qty if kind == 'correction' else qty
+            if not math.isfinite(result[item.id]):
+                raise ValidationError('Aggregated measured quantity exceeds the supported numeric range.')
         return result
 
     def _calculate(self, authorized, previous, current, correction=False):
+        if not all(math.isfinite(q) for q in (authorized, previous, current, previous + current)):
+            raise ValidationError('Quantity calculation exceeds the supported numeric range.')
         digits = self.env['decimal.precision'].precision_get('Product Unit')
         rounded = lambda q: float_round(q, precision_digits=digits)
         previous = rounded(previous)
@@ -641,9 +645,16 @@ class MeasurementLine(models.Model):
             value = float(value)
         except (TypeError, ValueError):
             raise ValidationError('Measurement quantity must be numeric.') from None
-        if not math.isfinite(value) or value <= 0 or uom.compare(value, 0) <= 0:
+        if not math.isfinite(value) or value <= 0:
             raise ValidationError('Measurement quantity must be positive and finite at UoM precision.')
-        if abs(value - uom.round(value)) > 1e-9:
+        try:
+            positive = uom.compare(value, 0) > 0
+            rounded = uom.round(value)
+        except (ValueError, OverflowError):
+            raise ValidationError('Quantity exceeds the supported numeric precision range.') from None
+        if not positive or not math.isfinite(rounded):
+            raise ValidationError('Measurement quantity must be positive and finite at UoM precision.')
+        if abs(value - rounded) > 1e-9:
             raise ValidationError('Quantity exceeds the supported Product Unit precision.')
 
     def write(self, vals):
