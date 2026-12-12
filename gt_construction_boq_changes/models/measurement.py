@@ -119,6 +119,7 @@ class Measurement(models.Model):
         self.check_access('read')
         contracts = self.contract_id
         contracts._lock()
+        contracts.project_id.check_access('read')
         self.invalidate_recordset()
         if self.contract_id != contracts:
             raise UserError('Measurement parent changed. Retry the operation.')
@@ -538,13 +539,14 @@ class MeasurementLine(models.Model):
         prepared = [{**defaults, **v} for v in vals_list]
         parents = self.env['gt.boq.measurement'].browse(sorted({v.get('measurement_id') for v in prepared if v.get('measurement_id')}))
         parents._draft()
+        items = self.env['gt.boq.item'].browse(sorted({v.get('boq_item_id') for v in prepared if v.get('boq_item_id')}))
+        baseline = self.env['gt.boq.quantity.service']._authorization(items)
         for vals in prepared:
             reject(vals, set(self._fields) - self._editable)
             item = self.env['gt.boq.item'].browse(vals.get('boq_item_id'))
-            b = self.env['gt.boq.quantity.service']._authorization(item)
             if not item or not vals.get('measurement_id'):
                 raise ValidationError('Measurement sheet and approved BOQ item are required.')
-            vals['description'] = b[item.id]['description'] or b[item.id]['name']
+            vals['description'] = baseline[item.id]['description'] or baseline[item.id]['name']
         records = super().create(prepared)
         records._validate()
         return records
