@@ -71,9 +71,12 @@ class FinanceWizard(models.TransientModel):
 
     def _bill(self):
         credit = self.operation == 'credit'
+        require(credit == bool(self.original_id),
+                'Select a posted source invoice only for a credit note.')
         selected = self.entry_ids.filtered('quantity')
         selected.check_access('read')
-        require(all(x.segment_id and x.event_id == x.segment_id.allocation_event_id and
+        require(all(x.segment_id and bool(x.source_id) == credit and
+            x.event_id == x.segment_id.allocation_event_id and
             (not self.certificate_id or x.segment_id.certificate_id == self.certificate_id) for x in selected),
             'Reload eligible certificate lines.')
         return self.env['gt.boq.billing.allocation']._reserve(self.contract_id,
@@ -122,8 +125,10 @@ class FinanceWizard(models.TransientModel):
                 c._audit_finance('resolved', line=l, reason=ref+' / '+evidence,event_key=f'hold/{l.id}')
                 activity(l.certificate_id,'hold')
             elif op in ('approved','draft','rejected'):
+                require(self.certificate_id, 'Select the submitted certificate to review.')
                 self.certificate_id._transition(op,evidence,ref)
             else:
+                require(self.allocation_id, 'Select the posted credit allocation.')
                 self.allocation_id._dispose(op,evidence,ref)
             self.unlink()
             return result

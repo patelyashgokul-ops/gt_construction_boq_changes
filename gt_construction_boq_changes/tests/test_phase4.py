@@ -247,6 +247,31 @@ class TestFinance(VariationCase):
         self.assertFalse(c.exception_ids.filtered(lambda x:not x.resolved))
         self.assertEqual(l.available_qty,10)
 
+    def test_credit_requires_original(self):
+        self.setup_contract()
+        event = self.measure(10).line_ids.allocation_ids
+        line = self.certify((event, 10)).line_ids
+        wizard = self.wiz('credit', journal_id=self.journal.id, entry_ids=[entry(event, 2, line.id)])
+        self.denied(wizard.action_preview)
+        self.denied(wizard.action_confirm)
+        self.assertFalse(line.billing_ids)
+        self.assertEqual(line.available_qty, 10)
+
+    def test_cancel_after_tax_remapping(self):
+        self.setup_contract()
+        event = self.measure(10).line_ids.allocation_ids
+        line = self.certify((event, 10)).line_ids
+        move = self.bill((line, 4))
+        tax = self.env['account.tax'].create(dict(name='New BOQ sales tax', type_tax_use='sale',
+            amount_type='percent', amount=7, price_include_override='tax_excluded'))
+        self.product.taxes_id = tax
+        self.denied(move.action_post)
+        self.assertEqual((move.state, line.reserved_qty), ('draft', 4))
+        move.button_cancel()
+        self.assertEqual((line.reserved_qty, line.available_qty, line.available_amount), (0, 10, line.amount))
+        replacement = self.bill((line, 4))
+        self.assertEqual(replacement.invoice_line_ids.tax_ids, tax)
+
     def test_tax_and_mapping(self):
         self.setup_contract(10,100)
         l=self.certify((self.measure(10).line_ids.allocation_ids,10)).line_ids

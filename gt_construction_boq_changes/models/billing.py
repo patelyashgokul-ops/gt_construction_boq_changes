@@ -226,7 +226,7 @@ class AccountMove(models.Model):
         require(not self.boq_contract_id, 'Use Create BOQ Credit Note.')
         return super()._reverse_moves(default_values_list, cancel)
 
-    def _check_boq(self):
+    def _check_boq(self, *, cancelling=False):
         for m in self:
             c, cur, rows = m.boq_contract_id, m.currency_id, m.boq_allocation_ids
             refund = m.move_type == 'out_refund'
@@ -252,7 +252,9 @@ class AccountMove(models.Model):
                         main.quantity == a.quantity and main.price_unit == l.rate and not main.discount and
                         main._boq_snapshot() == a.accounting_snapshot and not any(main.tax_ids.mapped('price_include')),
                         'Check quantity, historical price, account and taxes. Use tax-exclusive sales taxes.')
-                if m.state == 'draft' and not refund:
+                # Current mappings govern posting. An unchanged, fully reconciled
+                # reservation can still be cancelled after the product is remapped.
+                if m.state == 'draft' and not refund and not cancelling:
                     require(main.account_id == main.product_id.with_company(m.company_id).product_tmpl_id.get_product_accounts(
                         fiscal_pos=m.fiscal_position_id)['income'] and main.tax_ids == main._get_computed_taxes(),
                         'Accounting mappings changed. Regenerate the draft.')
@@ -277,14 +279,14 @@ class AccountMove(models.Model):
                 for a in rows:
                     activity(c, f'credit {a.id}', 'Decide posted credit disposition')
 
-    def _boq_before(self):
+    def _boq_before(self, *, cancelling=False):
         authorized(self.env)
         self.check_access('write')
         self.boq_contract_id._finance_lock()
         self.boq_contract_id.dedication_ids._validate_order()
         self.sorted('id').lock_for_update()
         require(all(m.state == 'draft' for m in self), 'Only active BOQ drafts are eligible.')
-        self._check_boq()
+        self._check_boq(cancelling=cancelling)
 
     def _post(self, soft=True):
         linked = self.filtered('boq_contract_id')
@@ -302,7 +304,7 @@ class AccountMove(models.Model):
         if not linked:
             return super().button_cancel()
         with self.env.cr.savepoint():
-            linked._boq_before()
+            linked._boq_before(cancelling=True)
             result = super(AccountMove, self.with_context(boq_internal=_INTERNAL)).button_cancel()
             linked._boq_event('cancel')
             linked._check_boq()
