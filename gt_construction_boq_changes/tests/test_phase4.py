@@ -5,7 +5,7 @@ from odoo import Command, api
 from odoo.exceptions import LockError, UserError
 from odoo.tests import tagged, Form
 from .test_phase3 import VariationCase
-from . import test_measurement_concurrency
+from . import test_measurement_concurrency, test_phase3
 from .common import P
 
 _logger = logging.getLogger(__name__)
@@ -68,6 +68,24 @@ class TestFinance(VariationCase):
         self.assertEqual(amounts[0],sum(amounts[3:]))
         _logger.info('P4 reconciliation %s',amounts)
 
+    def test_dataset(self):
+        start=time.perf_counter()
+        test_phase3.TestCommercial.test_p3_t68_dataset(self)
+        events=self.c.work_item_ids.event_ids.filtered(lambda e:e.allocated==10)
+        self.assertEqual(len(events),500)
+        pairs=[(e,5) for e in events]
+        x=self.certify(*pairs)
+        y=self.certify(*pairs)
+        self.assertEqual(len(x.line_ids|y.line_ids),1000)
+        inv=self.bill(*[(l,5) for l in x.line_ids])
+        self.assertEqual(len(inv.boq_allocation_ids),500)
+        self.env.invalidate_all()
+        tick=time.perf_counter()
+        count=self.cr.sql_log_count
+        self.assertEqual(self.c.available_amount,250000)
+        _logger.info('P4 PERFORMANCE 500 items, 5000 measurements, 1000 segments, 500 allocations, %.3fs total, %.3fs summary, %s queries',
+                     time.perf_counter()-start,time.perf_counter()-tick,self.cr.sql_log_count-count)
+
     def test_concrete(self):
         self.setup_contract(unit=self.env.ref('uom.product_uom_cubic_meter'))
         m,n = self.measure(350),self.measure(180)
@@ -97,7 +115,7 @@ class TestFinance(VariationCase):
         self.balances(3065000,1300000,130000,1170000,650000,0,1245000)
         draft.button_cancel()
         self.denied(draft.button_cancel)
-        self.balances(3065000,1300000,130000,1170000,0,1895000)
+        self.balances(3065000,1300000,130000,1170000,0,0,1895000)
         self.denied(lambda:self.bill((l,171)))
         self.denied(lambda:self.approve_measurement(self.correction(m.line_ids,1)))
         self.approve_measurement(self.correction(n.line_ids,10))
@@ -147,9 +165,9 @@ class TestFinance(VariationCase):
 
 
     def test_reversal(self):
-        self.setup_contract(10,10.005)
+        self.setup_contract(10,20.01)
         e = self.measure(10).line_ids.allocation_ids
-        first,second = self.certify((e,1)),self.certify((e,1))
+        first,second = self.certify((e,.5)),self.certify((e,.5))
         self.assertEqual(self.c.certified_amount,20.01)
         def reverse(cert):
             result = self.wiz('reverse',segment_id=cert.line_ids.id).action_confirm()
@@ -158,36 +176,36 @@ class TestFinance(VariationCase):
             self.wiz('approved','admin',certificate_id=r.id).action_confirm()
             return r
         self.denied(lambda:reverse(first))
-        move = self.bill((second.line_ids,1))
+        move = self.bill((second.line_ids,.5))
         self.denied(lambda:reverse(second))
         move.button_cancel()
         r = reverse(second)
-        self.assertEqual((r.amount,e.held,e.certifiable),(-second.amount,1,8))
+        self.assertEqual((r.amount,e.held,e.certifiable),(-second.amount,.5,9))
         self.denied(lambda:reverse(second))
         self.wiz('resolve',segment_id=r.line_ids.id).action_confirm()
-        self.assertEqual((e.held,e.certifiable),(0,9))
+        self.assertEqual((e.held,e.certifiable),(0,9.5))
         self.denied(self.wiz('resolve',segment_id=r.line_ids.id).action_confirm)
 
     def test_rounding_and_credit(self):
-        self.setup_contract(6,10.005)
+        self.setup_contract(6,20.01)
         e=self.measure(6).line_ids.allocation_ids
-        x,y,z=[self.certify((e,q)) for q in (1,1,4)]
+        x,y,z=[self.certify((e,q)) for q in (.5,.5,2)]
         self.assertEqual(self.c.certified_amount,60.03)
-        adj=self.bill((y.line_ids,1))
+        adj=self.bill((y.line_ids,.5))
         self.assertEqual(adj.boq_allocation_ids.adjustment,-0.01)
         self.denied(lambda:adj.boq_allocation_ids.rounding_line_id.write({'price_unit':10}))
         adj.action_post()
         l=z.line_ids
-        first=self.bill((l,1))
-        last=self.bill((l,3))
+        first=self.bill((l,.5))
+        last=self.bill((l,1.5))
         self.assertEqual(first.amount_untaxed+last.amount_untaxed,z.amount)
         last.action_post()
-        a=self.bill((l,1),source=last)
-        self.denied(lambda:self.bill((l,3),source=last))
+        a=self.bill((l,.5),source=last)
+        self.denied(lambda:self.bill((l,1.5),source=last))
         a.button_cancel()
-        a=self.bill((l,1),source=last)
+        a=self.bill((l,.5),source=last)
         a.action_post()
-        b=self.bill((l,2),source=last)
+        b=self.bill((l,1),source=last)
         b.action_post()
         self.assertEqual(last.boq_allocation_ids.refundable_amount,0)
         self.assertEqual(l.held_amount,last.amount_untaxed)
@@ -225,4 +243,201 @@ class TestFinance(VariationCase):
         c.action_reconcile()
         self.assertFalse(c.exception_ids.filtered(lambda x:not x.resolved))
         self.assertEqual(l.available_qty,10)
+
+    def test_tax_and_mapping(self):
+        self.setup_contract(10,100)
+        l=self.certify((self.measure(10).line_ids.allocation_ids,10)).line_ids
+        income=self.product.product_tmpl_id.get_product_accounts()['income']
+        dest=self.env['account.account'].create(dict(name='Mapped construction',code='978654',account_type='income'))
+        fp=self.env['account.fiscal.position'].create(dict(name='BOQ mapping',account_ids=[
+            Command.create(dict(account_src_id=income.id,account_dest_id=dest.id))]))
+        self.partner.property_account_position_id=fp
+        tax=self.env['account.tax'].create(dict(name='P4 10%',type_tax_use='sale',amount=10,amount_type='percent',
+                                              price_include_override='tax_excluded'))
+        self.product.taxes_id=tax
+        m=self.bill((l,3))
+        self.assertEqual(m.invoice_line_ids.account_id,dest)
+        self.assertEqual((m.amount_untaxed,m.amount_tax,m.amount_total),(300,30,330))
+        m.action_post()
+        self.assertFalse(self.company.currency_id.round(sum(m.line_ids.mapped('balance'))))
+        self.product.taxes_id=tax.copy(dict(name='P4 incl',price_include_override='tax_included'))
+        before=self.env['account.move'].search_count([])
+        self.denied(lambda:self.bill((l,1)))
+        self.assertEqual(before,self.env['account.move'].search_count([]))
+        self.assertEqual(l.available_qty,7)
+        self.denied(self.wiz('invoice',entry_ids=[entry(l.allocation_event_id,1,l.id)]).action_confirm)
+
+    def test_views(self):
+        self.setup_contract()
+        e=self.measure(1).line_ids.allocation_ids
+        for name,user in self.users.items():
+            for model in ('certificate','certificate.line','billing.allocation','billing.exception'):
+                obj=self.model(model,name)
+                for kind in ('list','form','search'):
+                    self.assertTrue(obj.get_view(view_type=kind)['arch'])
+            arch=self.model('certificate',name).get_view(view_type='form')['arch']
+            self.assertEqual('Generate Customer Invoice' in arch,name=='billing')
+            self.assertEqual(self.model('certificate',name).fields_get()['amount']['currency_field'],'currency_id')
+        w=self.model('finance.wizard')
+        self.assertIn('contract_id',w.fields_get()['segment_id']['domain'])
+        self.assertTrue(w.fields_get()['date']['required'])
+        with Form(w.with_context(default_operation='certify',default_contract_id=self.c.id)) as f:
+            f.evidence='Site records'
+            f.period_start=e.source_id.measurement_date
+            f.period_end=e.source_id.measurement_date
+        wiz=f.save()
+        wiz.action_load()
+        self.assertEqual(wiz.entry_ids.event_id,e)
+        self.assertEqual(wiz.entry_ids.quantity,0)
+        wiz.entry_ids.quantity=1
+        wiz.confirmed=True
+        cert=self.model('certificate').browse(wiz.action_confirm()['res_id'])
+        cert.action_submit()
+        self.wiz('approved',certificate_id=cert.id).action_confirm()
+        inv=self.bill((cert.line_ids,1))
+        self.assertIn('boq_allocation_ids',inv.get_view(view_type='form')['arch'])
+        self.assertEqual(self.model('certificate.line').search_count([('id','=',cert.line_ids.id),('status','=','pending')]),1)
+        inv.action_post()
+        self.assertEqual(cert.line_ids.status,'billed')
+
+    def test_sale_order(self):
+        self.users['surveyor'].group_ids += self.env.ref('sales_team.group_sale_salesman')
+        self.users['manager'].group_ids += self.env.ref('sales_team.group_sale_manager')
+        def order():
+            o=self.env['sale.order'].create(dict(partner_id=self.partner.id,user_id=self.users['surveyor'].id,
+                order_line=[Command.create(dict(product_id=self.product.id,product_uom_qty=5,price_unit=100))]))
+            o.action_confirm()
+            return o
+        self.product.invoice_policy='order'
+        dedicated=order()
+        self.setup_contract(sale_order_id=dedicated.id,currency_id=dedicated.currency_id.id)
+        l=self.certify((self.measure(10).line_ids.allocation_ids,10)).line_ids
+        self.denied(lambda:self.bill((l,5)))
+        self.c.with_user(self.users['manager']).action_dedicate()
+        self.denied(dedicated._create_invoices)
+        self.denied(dedicated.order_line._prepare_invoice_line)
+        self.bill((l,5))
+        ordinary=order()
+        inv=ordinary._create_invoices()
+        self.assertFalse(inv.boq_contract_id)
+        self.denied(lambda:inv.invoice_line_ids.write({'sale_line_ids':[Command.link(dedicated.order_line.id)]}))
+        self.denied(lambda:dedicated.order_line.write({'invoice_lines':[Command.link(inv.invoice_line_ids.id)]}))
+        inv.action_post()
+        self.assertEqual(inv.state,'posted')
+        self.setup_contract(sale_order_id=ordinary.id,currency_id=ordinary.currency_id.id)
+        self.denied(self.c.with_user(self.users['manager']).action_dedicate)
+        inv.button_draft()
+        inv.button_cancel()
+
+    def test_currency(self):
+        self.setup_contract(3,10.01,currency_id=self.currency.id)
+        e=self.measure(3).line_ids.allocation_ids
+        l=self.certify((e,.25)).line_ids
+        self.assertEqual(l.amount,2.503)
+        m=self.bill((l,.25))
+        m.action_post()
+        self.assertEqual(m.currency_id,self.currency)
+        self.assertEqual(m.amount_untaxed,2.503)
+        credit=self.bill((l,.25),source=m)
+        credit.action_post()
+        self.assertEqual(self.c.net_amount,0)
+        self.assertEqual(self.c.held_amount,l.amount)
+
+    def test_source_security(self):
+        self.setup_contract(5,0)
+        e=self.measure(5).line_ids.allocation_ids
+        l=self.certify((e,2)).line_ids
+        self.assertEqual(l.amount,0)
+        self.assertEqual(l.available_qty,2)
+        old=self.c
+        self.setup_contract(10,5)
+        self.denied(lambda:self.prepare((e,1)))
+        self.denied(lambda:self.bill((l,1)))
+        self.c=self.contract()
+        self.denied(self.wiz('certify').action_confirm)
+        self.c=old
+        u=self.users['viewer']
+        u.sudo().write({'company_ids':[Command.set(self.company2.ids)],'company_id':self.company2.id})
+        for rec in (l,l.certificate_id,l.certificate_id.history_ids):
+            self.assert_company_isolated(rec,u)
+        self.users['billing'].group_ids -= self.env.ref('account.group_account_invoice')
+        self.denied(lambda:self.bill((l,1)))
+
+    def test_integrity_rollback(self):
+        self.setup_contract()
+        e=self.measure(100).line_ids.allocation_ids
+        l=self.certify((e,70)).line_ids
+        self.approve_measurement(self.correction(e.source_id,20))
+        self.assertEqual(e.certifiable,10)
+        self.denied(lambda:self.approve_measurement(self.correction(e.source_id,11)))
+        m=self.bill((l,40))
+        self.env.flush_all()
+        self.cr.execute("UPDATE account_move_line SET quantity=41 WHERE id=%s",[m.invoice_line_ids.id])
+        self.env.invalidate_all()
+        self.denied(m.action_post)
+        self.assertEqual((m.state,l.reserved_qty),('draft',40))
+        c=self.c.with_user(self.users['manager'])
+        c.action_reconcile()
+        self.assertEqual(c.exception_ids.move_id,m)
+        self.assertFalse(c.exception_ids.resolved)
+
+
+
+@tagged('post_install','-at_install')
+class TestFinanceConcurrency(test_measurement_concurrency.TransactionCase):
+    independent_cursor = test_measurement_concurrency.TestMeasurementConcurrency.independent_cursor
+    environments = test_measurement_concurrency.TestMeasurementConcurrency.environments
+
+    def test_financial_transactions(self):
+        uid,cid,_,mid,_=test_measurement_concurrency.TestMeasurementConcurrency.fixture(self)
+        with self.independent_cursor() as cr:
+            env=api.Environment(cr,uid,{})
+            c=env['gt.boq.contract'].browse(cid)
+            journal=setup_chart(env(su=True)).id
+            env.user.sudo().write({'group_ids':[Command.link(env.ref(P+'group_billing').id),
+                                               Command.link(env.ref('account.group_account_invoice').id)]})
+            preparer=env['gt.boq.measurement'].browse(mid).prepared_by_id
+            preparer.sudo().write({'group_ids':[Command.link(env.ref(P+'group_surveyor').id)]})
+            e=c.work_item_ids.event_ids.filtered('allocated')
+            certs=[]
+            for n in range(2):
+                wiz=wizard(env(user=preparer),c,'certify',reference=f'Race {n}',entry_ids=[entry(e,400)])
+                cert=wiz.env['gt.boq.certificate'].browse(wiz.action_confirm()['res_id'])
+                cert.action_submit()
+                certs.append(cert.id)
+            cr.commit()
+        with self.independent_cursor() as a,self.independent_cursor() as b:
+            ea,eb=self.environments(a,b,uid)
+            def race(fn):
+                result=fn(ea)
+                with self.assertRaises(LockError):
+                    fn(eb)
+                b.rollback()
+                a.commit()
+                eb.invalidate_all()
+                with self.assertRaises(UserError):
+                    fn(eb)
+                b.rollback()
+                eb.invalidate_all()
+                return result
+            def contract(env):
+                return env['gt.boq.contract'].browse(cid)
+            race(lambda env:wizard(env,contract(env),'approved',certificate_id=certs[int(env is eb)]).action_confirm())
+            def generate(env,source=False):
+                l=env['gt.boq.certificate'].browse(certs[0]).line_ids
+                original=env['account.move'].browse(source)
+                w=wizard(env,contract(env),'credit' if source else 'invoice',journal_id=journal,
+                         original_id=source,entry_ids=[entry(l.allocation_event_id,400,l.id,original.boq_allocation_ids.id)])
+                return w.action_confirm()['res_id']
+            inv=race(generate)
+            race(lambda env:env['account.move'].browse(inv).action_post() if env is ea else
+                 env['account.move'].browse(inv).button_cancel())
+            credit=race(lambda env:generate(env,inv))
+            ea['account.move'].browse(credit).action_post()
+            a.commit()
+            eb.invalidate_all()
+            race(lambda env:wizard(env,contract(env),'release',
+                 allocation_id=env['account.move'].browse(credit).boq_allocation_ids.id).action_confirm())
+            self.assertEqual(contract(ea).available_amount,4000)
+            a.rollback()
 
