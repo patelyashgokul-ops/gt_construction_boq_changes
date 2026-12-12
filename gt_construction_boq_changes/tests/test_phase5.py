@@ -3,6 +3,7 @@ import logging
 import os
 from pathlib import Path
 from time import perf_counter
+from unittest.mock import patch
 
 from odoo import api, Command, SUPERUSER_ID
 from odoo.tests import HttpCase, tagged, TransactionCase
@@ -170,6 +171,23 @@ class TestControl(test_phase3.VariationCase, HttpCase):
         _logger.info('P5 scheduled action %.3fs',perf_counter()-start)
         self.assertEqual(len(v.sudo().mail_ids),count)
         self.denied(lambda:v.action_client_reminder(v.proposal_version))
+
+    def test_failure_retry(self):
+        self.setup_contract()
+        v = self.send(self.draft())
+        rule = self.model('reminder','admin').create(dict(
+            category='Client follow-up',days=0,email_clients=True))
+        before = v.sudo().mail_ids
+        with patch.object(type(v),'_notify_clients',side_effect=RuntimeError('Simulated queue failure')), \
+             self.assertLogs('odoo.addons.gt_construction_boq_changes.models.reminder',level='ERROR'):
+            rule.sudo()._cron_reviews()
+        self.assertIn('1 errors',rule.result)
+        self.assertFalse(v.last_reminder)
+        self.assertEqual(v.sudo().mail_ids,before)
+        rule.sudo()._cron_reviews()
+        self.assertTrue(v.last_reminder)
+        self.assertEqual(len(v.sudo().mail_ids-before),1)
+        self.assertEqual(v.state,'awaiting_client')
 
     def test_reversal_consumes_credit(self):
         self.setup_contract()
