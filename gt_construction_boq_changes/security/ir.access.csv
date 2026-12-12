@@ -38,3 +38,4 @@ variation_line_manager,variation_line manager,model_gt_boq_variation_line,group_
 selection_viewer,selection viewer,model_gt_boq_selection,group_viewer,r,
 selection_surveyor,selection surveyor,model_gt_boq_selection,group_surveyor,crud,
 selection_manager,selection manager,model_gt_boq_selection,group_manager,r,
+compare_viewer,compare viewer,model_gt_boq_compare,group_viewer,crud,
