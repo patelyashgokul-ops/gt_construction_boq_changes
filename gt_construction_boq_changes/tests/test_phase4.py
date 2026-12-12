@@ -38,6 +38,8 @@ class TestFinance(VariationCase):
 
     def wiz(self, op, user=None, **kw):
         user = user or ('billing' if op in ('credit','invoice') else 'surveyor' if op == 'certify' else 'manager')
+        if op=='certify' and hasattr(self,'measurement_day'):
+            kw.update(date=self.measurement_day,period_start=self.measurement_day,period_end=self.measurement_day)
         return wizard(self.env(user=self.users[user]),self.c,op,**kw)
 
     def prepare(self,*pairs,ref=False,user='surveyor'):
@@ -73,6 +75,7 @@ class TestFinance(VariationCase):
         test_phase3.TestCommercial.test_p3_t68_dataset(self)
         events=self.c.work_item_ids.event_ids.filtered(lambda e:e.allocated==10)
         self.assertEqual(len(events),500)
+        self.measurement_day=events[0].source_id.measurement_date
         pairs=[(e,5) for e in events]
         x=self.certify(*pairs)
         y=self.certify(*pairs)
@@ -415,6 +418,43 @@ class TestFinance(VariationCase):
         draft.action_cancel()
         self.assertEqual(draft.state,'cancelled')
         self.assertEqual(e.certifiable,1)
+
+    def test_variation_protection(self):
+        self.setup_contract(100,10)
+        e=self.measure(70).line_ids.allocation_ids
+        l=self.certify((e,60)).line_ids
+        m=self.bill((l,50))
+        t=self.w.tranche_ids
+        self.denied(self.draft('decrease',31,0,[(t,31)]).action_submit)
+        self.accept('rate',30,20,[(t,30)])
+        self.assertEqual((self.c.revised_amount,l.rate,m.invoice_line_ids.price_unit),(1300,10,10))
+        m.action_post()
+        self.assertEqual(m.amount_untaxed,500)
+
+    def test_import_rpc(self):
+        from odoo.service.model import call_kw
+        self.setup_contract()
+        cert=self.certify((self.measure(10).line_ids.allocation_ids,10))
+        self.denied(lambda:call_kw(cert,'write',[cert.ids,{'state':'draft'}],{}))
+        self.denied(lambda:call_kw(cert.line_ids,'unlink',[cert.line_ids.ids],{}))
+        self.denied(lambda:call_kw(cert,'create',[[dict(state='approved')]],{}))
+        obj=self.model('certificate')
+        self.assertFalse(obj.has_access('create'))
+        from odoo.exceptions import AccessError
+        try:
+            result=obj.load(['name','state'],[['Imported','approved']])
+        except AccessError:
+            pass
+        else:
+            self.assertFalse(result['ids'])
+            self.assertTrue(result['messages'])
+        self.denied(lambda:obj.check_access('create'))
+        result=obj.with_user(self.outsider).search_read([('id','=',cert.id)],['name'])
+        self.assertFalse(result)
+        self.assertFalse(obj.with_user(self.outsider)._read_group([('id','=',cert.id)],['state'],['__count']))
+        self.denied(lambda:cert.with_user(self.outsider).export_data(['name','approval_snapshot']))
+        self.assertEqual(cert.state,'approved')
+
 
 
 
