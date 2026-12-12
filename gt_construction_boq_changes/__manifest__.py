@@ -13,7 +13,7 @@
     'data': ['security/groups.xml', 'security/ir.access.csv',
              'security/rules.xml', 'security/measurement_rules.xml',
              'security/commercial.xml', 'views/boq_views.xml', 'views/measurement_views.xml',
-             'views/portal.xml'],
+             'views/portal.xml', 'views/commercial.xml'],
     'application': True,
     'installable': True,
 }

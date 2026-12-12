@@ -1,0 +1,198 @@
+<odoo>
+  <record id="variation_list" model="ir.ui.view">
+    <field name="name">gt.boq.variation_list</field><field name="model">gt.boq.variation</field>
+    <field name="arch" type="xml">
+      <list decoration-muted="state in ('cancelled','rejected')" decoration-danger="stale" decoration-success="state == 'approved'" decoration-info="state == 'awaiting_client'" decoration-warning="state == 'internal_approved'">
+        <field name="currency_id" column_invisible="True"/><field name="reference"/><field name="contract_id"/><field name="name"/><field name="variation_date"/><field name="requested_by_id"/><field name="net_variation_amount"/><field name="stale"/><field name="state" widget="badge"/>
+      </list>
+    </field>
+  </record>
+  <record id="variation_search" model="ir.ui.view">
+    <field name="name">gt.boq.variation_search</field><field name="model">gt.boq.variation</field>
+    <field name="arch" type="xml">
+      <search><field name="reference"/><field name="name"/><field name="contract_id"/><field name="project_id"/><field name="partner_id"/><field name="requested_by_id"/>
+      <filter name="my_changes" string="My Variations" domain="[('requested_by_id','=',uid)]"/>
+      <filter name="internal" string="Pending Internal Approval" domain="[('state','=','submitted')]"/>
+      <filter name="awaiting" string="Awaiting Client Approval" domain="[('state','=','awaiting_client')]"/>
+      <filter name="approved" string="Approved Variations" domain="[('state','=','approved')]"/>
+      <filter name="rejected" string="Rejected Variations" domain="[('state','=','rejected')]"/>
+      <filter name="stale" string="Stale" domain="[('stale','=',True)]"/>
+      <group><filter name="contract" string="Contract" context="{'group_by':'contract_id'}"/><filter name="status" string="Status" context="{'group_by':'state'}"/></group></search>
+    </field>
+  </record>
+  <record id="variation_form" model="ir.ui.view">
+    <field name="name">gt.boq.variation_form</field><field name="model">gt.boq.variation</field>
+    <field name="arch" type="xml">
+      <form><header>
+        <button name="action_submit" string="Submit" type="object" invisible="state != 'draft'" groups="gt_construction_boq_changes.group_surveyor" class="oe_highlight"/>
+        <button name="action_internal" string="Approve Internally" type="object" invisible="state != 'submitted' or stale" groups="gt_construction_boq_changes.group_manager" confirm="Confirm review of the evidence, agreed rates and financial impact."/>
+        <button name="action_send" string="Send for Client Approval" type="object" invisible="state != 'internal_approved' or stale" groups="gt_construction_boq_changes.group_manager" />
+        <button name="action_resend" string="Resend" type="object" invisible="state != 'awaiting_client' or stale" groups="gt_construction_boq_changes.group_manager" />
+        <button name="action_return" string="Return to Draft" type="object" invisible="state not in ('submitted','internal_approved','awaiting_client')" groups="gt_construction_boq_changes.group_manager" />
+        <button name="action_reject" string="Reject" type="object" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_manager" />
+        <button name="action_cancel" string="Cancel" type="object" invisible="state != 'draft'" groups="gt_construction_boq_changes.group_surveyor" />
+        <button name="action_cancel" string="Cancel Review" type="object" invisible="state not in ('submitted','internal_approved','awaiting_client')" groups="gt_construction_boq_changes.group_manager" />
+        <button name="action_recreate" string="Create New Draft" type="object" invisible="state != 'rejected'" groups="gt_construction_boq_changes.group_surveyor" />
+        <field name="state" widget="statusbar" statusbar_visible="draft,submitted,internal_approved,awaiting_client,approved"/>
+      </header><sheet>
+        <field name="stale" invisible="1"/>
+        <div class="alert alert-danger" role="alert" invisible="not stale">Stale proposal. Return it to draft for renewed review.</div>
+        <div class="alert alert-info" role="alert" invisible="state not in ['draft','submitted','internal_approved','awaiting_client']">This proposal does not yet authorize work. An increase allocates eligible existing excess first at the agreed rate.</div>
+        <div class="oe_title"><h1><field name="name" readonly="state != 'draft'" placeholder="Variation title"/></h1><h3><field name="reference"/></h3></div>
+        <group string="Contract Information"><group><field name="contract_id" readonly="id"/><field name="project_id"/><field name="partner_id"/><field name="currency_id"/></group>
+          <group><field name="variation_date" readonly="state != 'draft'"/><field name="requested_by_id"/><field name="responsible_user_id"/><field name="base_revision_id"/></group></group>
+        <group><field name="description" readonly="state != 'draft'"/><field name="change_reason" readonly="state != 'draft'"/></group>
+        <notebook>
+          <page string="Proposed Changes">
+            <field name="line_ids" readonly="state != 'draft'">
+              <list><field name="currency_id" column_invisible="True"/><field name="change_type"/><field name="work_item_id"/><field name="proposed_item_code"/><field name="proposed_quantity"/><field name="proposed_unit_rate"/><field name="revised_quantity"/><field name="financial_impact"/></list>
+              <form>
+                <field name="company_id" invisible="1"/><field name="contract_id" invisible="1"/><field name="currency_id" invisible="1"/>
+                <group><field name="change_type"/><field name="work_item_id" invisible="change_type == 'new'" required="change_type != 'new'" domain="[('contract_id','=',parent.contract_id)]"/></group>
+                <group string="New work" invisible="change_type != 'new'">
+                  <field name="proposed_item_code" required="change_type == 'new'"/><field name="proposed_item_name" required="change_type == 'new'"/><field name="proposed_description" required="change_type == 'new'"/><field name="section_code" required="change_type == 'new'"/><field name="section_name" required="change_type == 'new'"/><field name="product_id" required="change_type == 'new'"/><field name="uom_id" required="change_type == 'new'"/>
+                </group>
+                <group string="Current authorization" invisible="change_type == 'new'"><field name="current_authorized_quantity"/><field name="current_measured_quantity"/><field name="current_excess_quantity"/><field name="current_unmeasured_quantity"/><field name="schedule"/></group>
+                <group><field name="proposed_quantity" invisible="change_type == 'omit'"/><field name="proposed_unit_rate" invisible="change_type in ['decrease','omit']"/></group>
+                <group string="Select unused quantities" invisible="change_type not in ['decrease','rate']">
+                  <field name="selection_ids" nolabel="1"><list editable="bottom"><field name="tranche_id" domain="[('work_item_id','=',parent.work_item_id)]"/><field name="rate"/><field name="available"/><field name="quantity"/></list></field>
+                </group>
+                <group><field name="justification"/><field name="evidence_reference"/><field name="revised_quantity"/><field name="current_item_amount"/><field name="proposed_item_amount"/><field name="financial_impact"/></group>
+              </form>
+            </field>
+          </page>
+          <page string="Quantity and Rate Impact"><field name="line_ids" readonly="1"><list create="0" edit="0" delete="0"><field name="currency_id" column_invisible="True"/><field name="work_item_id"/><field name="proposed_item_code"/><field name="current_authorized_quantity"/><field name="current_measured_quantity"/><field name="current_excess_quantity"/><field name="current_unmeasured_quantity"/><field name="schedule"/><field name="revised_quantity"/><field name="current_item_amount"/><field name="proposed_item_amount"/><field name="financial_impact"/></list></field></page>
+          <page string="Financial Summary"><group><field name="original_contract_amount"/><field name="current_contract_amount"/><field name="addition_amount"/><field name="deduction_amount"/><field name="net_variation_amount"/><field name="proposed_contract_amount"/></group></page>
+          <page string="Supporting Evidence"><p>Save the draft before uploading. Only client evidence is included in the portal.</p><group><field name="internal_ids" widget="many2many_binary" readonly="not id or state != 'draft'"/><field name="shared_ids" widget="many2many_binary" readonly="not id or state != 'draft'"/></group></page>
+          <page string="Internal Approval" groups="gt_construction_boq_changes.group_manager,gt_construction_boq_changes.group_surveyor"><group>
+            <field name="submitted_by_id"/><field name="submitted_at"/><field name="internal_approved_by_id"/><field name="internal_approved_at"/>
+            <field name="review_notes" readonly="state != 'submitted'" groups="gt_construction_boq_changes.group_manager"/>
+            <field name="decision_reason" readonly="state not in ['submitted','internal_approved','awaiting_client']" groups="gt_construction_boq_changes.group_manager"/>
+          </group></page>
+          <page string="Client Approval"><group><field name="proposal_version"/><field name="client_approver_id"/><field name="client_approved_at"/><field name="client_approval_reference"/><field name="client_approval_comment"/><field name="rejection_reason"/><field name="approved_revision_id"/>
+            <field name="queue_status" groups="gt_construction_boq_changes.group_manager" help="Outgoing is queued. Sent indicates server handoff only. Exception indicates failure."/>
+          </group></page>
+          <page string="Approval History" groups="gt_construction_boq_changes.group_manager,gt_construction_boq_changes.group_surveyor"><field name="log_ids"><list><field name="operation"/><field name="occurred_at"/><field name="actor_id"/><field name="actor_role"/><field name="proposal_version"/><field name="previous_state"/><field name="new_state"/><field name="reason"/><field name="revision_id"/></list></field>
+          <group><field name="proposal_digest"/><field name="proposal_snapshot"/><field name="approval_snapshot"/></group></page>
+        </notebook>
+      </sheet><chatter/></form>
+    </field>
+  </record>
+  <record id="revision_list" model="ir.ui.view">
+    <field name="name">gt.boq.revision_list</field><field name="model">gt.boq.revision</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0"><field name="currency_id" column_invisible="True"/><field name="name"/><field name="contract_id"/><field name="approved_at"/><field name="source_variation_id"/><field name="previous_contract_amount"/><field name="approved_variation_amount"/><field name="revised_contract_amount"/></list>
+    </field>
+  </record>
+  <record id="revision_form" model="ir.ui.view">
+    <field name="name">gt.boq.revision_form</field><field name="model">gt.boq.revision</field>
+    <field name="arch" type="xml">
+      <form create="0" delete="0" edit="0"><header><button name="action_compare" type="object" string="Compare Revisions"/></header><sheet>
+        <group><field name="name"/><field name="contract_id"/><field name="source_variation_id"/><field name="previous_revision_id"/><field name="approved_at"/><field name="internal_approved_by_id"/><field name="client_approved_by_id"/><field name="currency_id"/><field name="original_contract_amount"/><field name="previous_contract_amount"/><field name="approved_variation_amount"/><field name="revised_contract_amount"/><field name="snapshot_digest"/></group>
+        <field name="line_ids"><list create="0" edit="0" delete="0"><field name="currency_id" column_invisible="True"/><field name="work_item_id"/><field name="authorized_quantity"/><field name="rate_schedule_snapshot"/><field name="authorized_amount"/><field name="omitted"/></list></field>
+      </sheet></form>
+    </field>
+  </record>
+  <record id="compare_form" model="ir.ui.view">
+    <field name="name">gt.boq.compare_form</field><field name="model">gt.boq.compare</field>
+    <field name="arch" type="xml">
+      <form string="Compare approved BOQs"><group><field name="contract_id" readonly="1"/><field name="before_id"/><field name="after_id"/></group><field name="comparison"/><footer><button special="cancel" string="Close"/></footer></form>
+    </field>
+  </record>
+  <record id="work_list" model="ir.ui.view">
+    <field name="name">gt.boq.work_list</field><field name="model">gt.boq.work.item</field>
+    <field name="arch" type="xml">
+      <list create="0" delete="0" edit="0" decoration-muted="omitted" decoration-danger="excess_quantity &gt; 0">
+        <field name="currency_id" column_invisible="True"/><field name="contract_id"/><field name="section_code"/><field name="code"/><field name="name"/><field name="uom_id"/><field name="authorized_quantity"/><field name="rate_schedule"/><field name="authorized_amount"/><field name="measured_quantity"/><field name="allocated_quantity"/><field name="remaining_quantity"/><field name="excess_quantity"/><field name="pending_quantity"/><field name="projected_excess_quantity"/><field name="omitted"/>
+        <button name="action_variation" string="Create Variation" type="object" invisible="excess_quantity &lt;= 0" groups="gt_construction_boq_changes.group_surveyor" />
+      </list>
+    </field>
+  </record>
+  <record id="work_form" model="ir.ui.view">
+    <field name="name">gt.boq.work_form</field><field name="model">gt.boq.work.item</field>
+    <field name="arch" type="xml">
+      <form create="0" delete="0" edit="0"><header><button name="action_variation" string="Create Variation" type="object" invisible="excess_quantity &lt;= 0" groups="gt_construction_boq_changes.group_surveyor" /></header><sheet>
+        <group><field name="contract_id"/><field name="code"/><field name="name"/><field name="description"/><field name="product_id"/><field name="uom_id"/><field name="section_code"/><field name="section_name"/><field name="original_boq_item_id"/><field name="revision_id"/><field name="variation_id"/><field name="omitted"/></group>
+        <group><field name="quantity"/><field name="authorized_quantity"/><field name="authorized_amount"/><field name="currency_id"/><field name="measured_quantity"/><field name="allocated_quantity"/><field name="remaining_quantity"/><field name="excess_quantity"/><field name="pending_quantity"/></group>
+        <notebook><page string="Rate Schedule"><field name="tranche_ids"><list create="0" edit="0" delete="0"><field name="currency_id" column_invisible="True"/><field name="work_item_id"/><field name="revision_id"/><field name="variation_id"/><field name="quantity"/><field name="rate"/><field name="balance"/><field name="allocated"/><field name="available"/></list></field></page>
+          <page string="Allocations and corrections"><field name="event_ids"><list create="0" edit="0" delete="0"><field name="currency_id" column_invisible="True"/><field name="kind"/><field name="source_id"/><field name="correction_id"/><field name="revision_id"/><field name="tranche_id"/><field name="origin_variation_id"/><field name="rate"/><field name="authorization"/><field name="allocated"/><field name="excess"/><field name="net_allocated"/><field name="reversed_id"/></list></field></page></notebook>
+      </sheet></form>
+    </field>
+  </record>
+  <record id="client_list" model="ir.ui.view">
+    <field name="name">gt.boq.client_list</field><field name="model">gt.boq.client</field>
+    <field name="arch" type="xml">
+      <list editable="bottom" delete="0"><field name="contract_id" readonly="id"/><field name="user_id" readonly="id"/><field name="partner_id"/><field name="permitted"/>
+        <button name="action_grant" string="Grant" type="object" invisible="permitted or not id" groups="gt_construction_boq_changes.group_manager" /><button name="action_revoke" string="Revoke" type="object" invisible="not permitted or not id" groups="gt_construction_boq_changes.group_manager" /></list>
+    </field>
+  </record>
+  <record id="contract_commercial" model="ir.ui.view">
+    <field name="name">gt.boq.contract_commercial</field><field name="model">gt.boq.contract</field>
+    <field name="inherit_id" ref="contract_form"/><field name="arch" type="xml">
+      <xpath expr="//div[@name='button_box']" position="inside">
+        <button type="object" name="action_variations" class="oe_stat_button" icon="fa-files-o" invisible="state != 'active'"><field name="variation_count" widget="statinfo" string="Variations"/></button>
+        <button type="object" name="action_internal_pending" class="oe_stat_button" icon="fa-files-o" invisible="state != 'active'"><field name="internal_count" widget="statinfo" string="Pending Internal"/></button>
+        <button type="object" name="action_client_pending" class="oe_stat_button" icon="fa-files-o" invisible="state != 'active'"><field name="awaiting_count" widget="statinfo" string="Awaiting Client"/></button>
+        <button type="object" name="action_approved_variations" class="oe_stat_button" icon="fa-files-o" invisible="state != 'active'"><field name="approved_count" widget="statinfo" string="Approved Variations"/></button>
+        <button type="object" name="action_revisions" class="oe_stat_button" icon="fa-files-o" invisible="state != 'active'"><field name="revision_count" widget="statinfo" string="BOQ Revisions"/></button>
+      </xpath>
+      <xpath expr="//page[@name='financial']" position="inside">
+        <group invisible="state != 'active'"><group string="Approved commercial value"><field name="approved_additions"/><field name="approved_deductions"/><field name="approved_net"/><field name="revised_amount"/></group>
+          <group string="Nonbinding exposure" groups="gt_construction_boq_changes.group_manager,gt_construction_boq_changes.group_surveyor"><field name="pending_additions"/><field name="pending_deductions"/><p>Pending proposals may overlap. These amounts are not a forecast.</p></group>
+        </group>
+      </xpath>
+      <xpath expr="//notebook" position="inside">
+        <page string="Current Approved BOQ" invisible="state != 'active'"><group><field name="current_revision_id"/><field name="revised_amount"/></group><field name="work_item_ids"><list create="0" delete="0" edit="0" decoration-muted="omitted" decoration-danger="excess_quantity &gt; 0">
+        <field name="currency_id" column_invisible="True"/><field name="contract_id"/><field name="section_code"/><field name="code"/><field name="name"/><field name="uom_id"/><field name="authorized_quantity"/><field name="rate_schedule"/><field name="authorized_amount"/><field name="measured_quantity"/><field name="allocated_quantity"/><field name="remaining_quantity"/><field name="excess_quantity"/><field name="pending_quantity"/><field name="projected_excess_quantity"/><field name="omitted"/>
+        <button name="action_variation" string="Create Variation" type="object" invisible="excess_quantity &lt;= 0" groups="gt_construction_boq_changes.group_surveyor" />
+      </list></field></page>
+        <page string="Variation Orders" invisible="state != 'active'"><field name="variation_ids"><list decoration-muted="state in ('cancelled','rejected')" decoration-danger="stale" decoration-success="state == 'approved'" decoration-info="state == 'awaiting_client'" decoration-warning="state == 'internal_approved'">
+        <field name="currency_id" column_invisible="True"/><field name="reference"/><field name="contract_id"/><field name="name"/><field name="variation_date"/><field name="requested_by_id"/><field name="net_variation_amount"/><field name="stale"/><field name="state" widget="badge"/>
+      </list></field></page>
+        <page string="Revision History" invisible="state != 'active'"><field name="revision_ids"><list create="0" edit="0" delete="0"><field name="currency_id" column_invisible="True"/><field name="name"/><field name="contract_id"/><field name="approved_at"/><field name="source_variation_id"/><field name="previous_contract_amount"/><field name="approved_variation_amount"/><field name="revised_contract_amount"/></list></field></page>
+        <page string="Rate Schedule" invisible="state != 'active'"><field name="tranche_ids"><list create="0" edit="0" delete="0"><field name="currency_id" column_invisible="True"/><field name="work_item_id"/><field name="revision_id"/><field name="variation_id"/><field name="quantity"/><field name="rate"/><field name="balance"/><field name="allocated"/><field name="available"/></list></field></page>
+        <page string="Commercial Exceptions" invisible="state != 'active'"><field name="commercial_issue"/><button name="action_excess_items" type="object" string="Unallocated Excess Items"/></page>
+        <page string="Authorized Client Approvers" groups="gt_construction_boq_changes.group_manager" invisible="state != 'active'">
+          <button type="object" name="action_clients" string="Manage Permissions"/><field name="client_ids"><list><field name="user_id"/><field name="partner_id"/><field name="permitted"/></list></field></page>
+      </xpath>
+    </field>
+  </record>
+  <record id="action_variations" model="ir.actions.act_window">
+    <field name="name">All Variations</field><field name="res_model">gt.boq.variation</field><field name="view_mode">list,form</field>
+  </record>
+  <record id="action_my_changes" model="ir.actions.act_window">
+    <field name="name">My Variations</field><field name="res_model">gt.boq.variation</field><field name="view_mode">list,form</field><field name="domain">[('requested_by_id','=',uid)]</field>
+  </record>
+  <record id="action_internal" model="ir.actions.act_window">
+    <field name="name">Pending Internal Approval</field><field name="res_model">gt.boq.variation</field><field name="view_mode">list,form</field><field name="domain">[('state','=','submitted')]</field>
+  </record>
+  <record id="action_awaiting" model="ir.actions.act_window">
+    <field name="name">Awaiting Client Approval</field><field name="res_model">gt.boq.variation</field><field name="view_mode">list,form</field><field name="domain">[('state','=','awaiting_client')]</field>
+  </record>
+  <record id="action_approved" model="ir.actions.act_window">
+    <field name="name">Approved Variations</field><field name="res_model">gt.boq.variation</field><field name="view_mode">list,form</field><field name="domain">[('state','=','approved')]</field>
+  </record>
+  <record id="action_rejected" model="ir.actions.act_window">
+    <field name="name">Rejected Variations</field><field name="res_model">gt.boq.variation</field><field name="view_mode">list,form</field><field name="domain">[('state','=','rejected')]</field>
+  </record>
+  <record id="action_revisions" model="ir.actions.act_window">
+    <field name="name">Revision History</field><field name="res_model">gt.boq.revision</field><field name="view_mode">list,form</field>
+  </record>
+  <record id="action_work" model="ir.actions.act_window">
+    <field name="name">Current Revised BOQ</field><field name="res_model">gt.boq.work.item</field><field name="view_mode">list,form</field>
+  </record>
+  <record id="action_clients" model="ir.actions.act_window">
+    <field name="name">Client Approvers</field><field name="res_model">gt.boq.client</field><field name="view_mode">list</field>
+  </record>
+  <menuitem id="menu_variations" name="Variations" parent="menu_boq" sequence="50"/>
+  <menuitem id="menu_orders_variations" name="All Variations" parent="menu_variations" action="action_variations" sequence="1"/>
+  <menuitem id="menu_orders_my_changes" name="My Variations" parent="menu_variations" action="action_my_changes" sequence="2" groups="gt_construction_boq_changes.group_manager,gt_construction_boq_changes.group_surveyor"/>
+  <menuitem id="menu_orders_internal" name="Pending Internal Approval" parent="menu_variations" action="action_internal" sequence="3" groups="gt_construction_boq_changes.group_manager,gt_construction_boq_changes.group_surveyor"/>
+  <menuitem id="menu_orders_awaiting" name="Awaiting Client Approval" parent="menu_variations" action="action_awaiting" sequence="4" groups="gt_construction_boq_changes.group_manager,gt_construction_boq_changes.group_surveyor"/>
+  <menuitem id="menu_orders_approved" name="Approved Variations" parent="menu_variations" action="action_approved" sequence="5"/>
+  <menuitem id="menu_orders_rejected" name="Rejected Variations" parent="menu_variations" action="action_rejected" sequence="6" groups="gt_construction_boq_changes.group_manager,gt_construction_boq_changes.group_surveyor"/>
+  <menuitem id="menu_revision" name="BOQ Revisions" parent="menu_boq" sequence="60"/>
+  <menuitem id="menu_current" parent="menu_revision" action="action_work" sequence="1"/>
+  <menuitem id="menu_history" parent="menu_revision" action="action_revisions" sequence="2"/>
+  <menuitem id="menu_work_excess" parent="menu_measurements" action="action_work" name="Commercial Work Items"/>
+</odoo>
