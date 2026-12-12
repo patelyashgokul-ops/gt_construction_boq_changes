@@ -55,6 +55,17 @@
             <b t-out="a.ref"/> · <t t-out="a.reason"/>
           </button>
         </div>
+        <section t-if="d.issues?.length">
+          <h2>Commercial exceptions and follow-up</h2>
+          <p>Up to five open records per category. Use the action above for the full list. Dates show the source event or record creation.</p>
+          <article t-foreach="d.issues" t-as="issue" t-key="issue.label + issue.id" class="mb-2">
+            <b t-att-class="issue.status === 'Integrity alert' ? 'text-danger' : ''" t-out="issue.status"/>
+            · <t t-out="issue.label"/> · <t t-out="issue.date"/>
+            <button class="btn btn-link" t-on-click="() => this.contract(issue.id, issue.model)" t-out="issue.document"/>
+            <div><t t-out="issue.contract"/> · <t t-out="issue.project"/> · <t t-out="issue.manager"/></div>
+            <div t-out="issue.reason"/>
+          </article>
+        </section>
         <h2>Commercial activity</h2>
         <p>Monthly figures use UTC approval dates and accounting dates. Other charts show current balances and status.</p>
         <p t-if="d.measurements !== null">Measurements approved in period · <t t-out="d.measurements"/></p>

@@ -21,6 +21,18 @@ LABELS = dict(original_amount='Original approved BOQ', approved_additions='Appro
     uncertified_allocated='Uncertified allocations', eligible='Eligible for certification',
     recertification='Recertification hold')
 PAGE = 12
+REVIEWS = {
+    'Unauthorized excess · items': 'Check site evidence and request additional authority if appropriate.',
+    'Client review': 'Check the offered proposal version and follow up with the authorized approver.',
+    'Stale proposals': 'Return the proposal for revision before requesting another decision.',
+    'Missing client authorization': 'Grant an eligible customer contact permission on the contract.',
+    'Certification capacity conflicts': 'Return the certificate and review available allocations.',
+    'Recertification holds · lines': 'Review the reversal before releasing work or approving a correction.',
+    'Credit decisions · allocations': 'Record a manager disposition against the posted credit.',
+    'Billing integrity · contracts': 'Run contract reconciliation and review the source documents before invoicing.',
+    'Open billing discrepancies': 'Review the discrepancy and reconcile again after resolving the cause.',
+    'Reminder processing errors': 'Check the company schedule, recipients and processing log.',
+}
 
 
 class Control(models.Model):
@@ -128,14 +140,32 @@ class Control(models.Model):
         single = len(contracts.currency_id)==1
         money = single and finance
         cur = contracts.currency_id
-        cards, actions, months, rows, attention = [], {}, defaultdict(Counter), [], []
+        cards, actions, months, rows, attention, issues = [], {}, defaultdict(Counter), [], [], []
         totals, problems = Counter(), self.browse()
         def related(model):
             return self.env['gt.boq.'+model].search([('contract_id','in',contracts.ids)])
         def card(title, records, stamp='create_date', amount=None):
             actions[title] = records
             oldest = min(records, key=lambda r: (stamp and r[stamp]) or r.create_date, default=None)
-            owner = oldest and stamp and (oldest if oldest._name==self._name else oldest.boq_contract_id if oldest._name=='account.move' else oldest.contract_id)
+            def parent(r):
+                if r._name==self._name:
+                    return r
+                if r._name=='gt.boq.reminder':
+                    return None
+                return r.boq_contract_id if r._name=='account.move' else r.contract_id
+            owner = oldest and stamp and parent(oldest)
+            if title in REVIEWS and records:
+                for record in records[:5]:
+                    contract = parent(record)
+                    detail = record.name if record._name=='gt.boq.billing.exception' else REVIEWS[title]
+                    since = record[stamp] or record.create_date
+                    issues.append(dict(label=title, model=record._name, id=record.id,
+                        document=record.display_name, reason=detail, date=format_date(self.env,since.date()),
+                        contract=contract.reference if contract else record.company_id.name,
+                        project=contract.project_id.name if contract else '',
+                        manager=contract.manager_id.name if contract else '',
+                        status='Integrity alert' if title in ('Billing integrity · contracts','Open billing discrepancies')
+                            else 'Review required'))
             cards.append(dict(label=title, count=len(records),
                 since=format_date(self.env,((stamp and oldest[stamp]) or oldest.create_date).date()) if oldest else '',
                 manager=owner.manager_id.name if owner else '',
@@ -217,6 +247,12 @@ class Control(models.Model):
                 rows.append(dict(item,reason=' · '.join(flags[c.id])))
         if finance:
             card('Billing integrity · contracts',problems)
+            card('Open billing discrepancies',contracts.exception_ids.filtered(
+                lambda x:not x.resolved and x.name!='Posted credit awaiting disposition'))
+            if group('admin'):
+                rules = self.env['gt.boq.reminder'].search([('company_id','in',contracts.company_id.ids),
+                    ('enabled','=',True),('result','!=',False)])
+                card('Reminder processing errors',rules.filtered(lambda r:not r.result.endswith('· 0 errors')),'write_date')
             card('Available for billing · certificates',certs.filtered(lambda x:x.state=='approved' and x.contract_id not in problems and
                  any(l.available_qty>0 for l in x.line_ids)),'approved_at')
             if problems:
@@ -246,6 +282,6 @@ class Control(models.Model):
         for month,data in sorted(months.items(),reverse=True):
             chart(month+' · '+(cur.name if single else 'counts'),{k:v for k,v in data.items() if k!='Measurements'},single)
         return dict(options=options, cards=cards, rows=rows, count=len(contracts), more=len(contracts)>(page+1)*PAGE,
-            currency=cur.name if single else '', warning=len(problems), charts=charts, attention=attention,
+            currency=cur.name if single else '', warning=len(problems), charts=charts, attention=attention, issues=issues,
             measurements=sum(x['Measurements'] for x in months.values()) if site else None,
             metrics=contracts[:1]._indicators(totals) if money else [])

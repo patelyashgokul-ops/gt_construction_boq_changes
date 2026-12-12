@@ -60,9 +60,9 @@ export class ControlCenter extends Component {
         this.reload();
     }
 
-    contract(id) {
+    contract(id, model = "gt.boq.contract") {
         return this.action.doAction({
-            type: "ir.actions.act_window", res_model: "gt.boq.contract", res_id: id, views: [[false, "form"]],
+            type: "ir.actions.act_window", res_model: model, res_id: id, views: [[false, "form"]],
         });
     }
 }
