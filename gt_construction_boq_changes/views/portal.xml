@@ -37,7 +37,7 @@
       <a href="/my/construction-variations">All variations</a>
       <h2 class="mt-3"><t t-out="v['reference']"/> · <t t-out="v['title']"/></h2>
       <p>Contract <t t-out="v['contract']"/> · <t t-out="v['project']"/> · Version <t t-out="v['version']"/></p>
-      <p t-out="v['description']"/>
+      <p t-out="v['description']"/><a t-if="v['pending'] or v['status'] == 'Approved'" t-att-href="v['url'] + '/print/' + str(v['version'])">Download variation PDF</a>
       <div class="alert alert-info">Submitted <t t-out="v['submitted']"/> · <strong t-out="v['status']"/> <t t-out="v['decided']"/></div>
       <p t-if="v['comment']" t-out="v['comment']"/>
       <div class="table-responsive">
@@ -75,3 +75,4 @@
     </t>
   </template>
 </odoo>
+

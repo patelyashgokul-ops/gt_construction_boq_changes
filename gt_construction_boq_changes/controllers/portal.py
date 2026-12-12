@@ -96,3 +96,18 @@ class ConstructionPortal(CustomerPortal):
         return request.make_response(a.raw.content, headers=[('Content-Type', 'application/octet-stream'),
             ('Content-Disposition', content_disposition(a.name)), ('X-Content-Type-Options', 'nosniff'),
             ('Cache-Control', 'private, no-store'), ('Content-Security-Policy', "default-src 'none'")])
+
+    @http.route(BASE + '/<int:vid>/print/<int:version>', type='http', auth='user', methods=['GET'])
+    def print_variation(self, vid, version, **kw):
+        from ..models.reports import PORTAL_PRINT
+        v = self._allowed(vid)
+        if not v or v.proposal_version != version or v.stale or v.state not in ('approved','awaiting_client'):
+            raise request.not_found()
+        try:
+            report = request.env['ir.actions.report'].with_context(boq_print=PORTAL_PRINT, boq_version=version, force_report_rendering=True)
+            content, _ = report._render_qweb_pdf(MODULE+'pdf_customer', [vid])
+        except UserError:
+            raise request.not_found()
+        return request.make_response(content, headers=[('Content-Type','application/pdf'),
+            ('Content-Disposition',content_disposition(f'variation-{vid}-v{version}.pdf')),
+            ('Cache-Control','private, no-store')])

@@ -96,7 +96,7 @@
   <record id="compare_form" model="ir.ui.view">
     <field name="name">gt.boq.compare_form</field><field name="model">gt.boq.compare</field>
     <field name="arch" type="xml">
-      <form string="Compare approved BOQs"><group><field name="contract_id" readonly="1"/><field name="before_id"/><field name="after_id"/></group><field name="comparison"/><footer><button special="cancel" string="Close"/></footer></form>
+      <form string="Compare approved BOQs"><group><field name="contract_id" readonly="1"/><field name="before_id"/><field name="after_id"/></group><field name="comparison"/><footer><button type="object" name="action_print_comparison" string="Print Comparison" class="btn-primary"/><button special="cancel" string="Close"/></footer></form>
     </field>
   </record>
   <record id="work_list" model="ir.ui.view">
@@ -203,3 +203,4 @@
   <menuitem id="menu_excess_measurements" parent="menu_measurements" action="action_live_excess" name="Excess Measurements"/>
   <menuitem id="menu_original_excess" parent="menu_measurements" action="action_excess_items" name="Original Item Progress"/>
 </odoo>
+

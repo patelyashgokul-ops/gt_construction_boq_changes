@@ -14,9 +14,10 @@
              'security/rules.xml', 'security/measurement_rules.xml',
              'security/commercial.xml', 'views/boq_views.xml', 'views/measurement_views.xml',
              'views/portal.xml', 'views/commercial.xml',
-             'security/finance.xml', 'views/finance.xml', 'views/control.xml'],
+             'security/finance.xml', 'views/finance.xml', 'views/control.xml', 'views/reports.xml'],
     'assets': {'web.assets_backend': ['gt_construction_boq_changes/static/src/*']},
     'application': True,
     'installable': True,
 }
+
 
