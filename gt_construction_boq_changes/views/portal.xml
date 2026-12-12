@@ -43,8 +43,10 @@
       <div class="table-responsive">
         <table class="table align-middle"><thead><tr><th>Work</th><th>Current scope</th><th>Proposed scope</th><th>Impact</th></tr></thead>
           <tbody><tr t-foreach="v['lines']" t-as="line">
-            <td><strong t-out="line['code']"/> · <t t-out="line['name']"/><div t-out="line['kind']"/><small t-out="line['description']"/></td>
-            <td><t t-out="line['current']"/> <t t-out="line['unit']"/><div t-out="line['before']"/></td>
+            <td><strong t-out="line['code']"/> · <t t-out="line['name']"/><div t-out="line['kind']"/>
+              <div>Section <t t-out="line['section']"/> · <t t-out="line['product']"/></div><small t-out="line['description']"/></td>
+            <td><t t-out="line['current']"/> <t t-out="line['unit']"/><div t-out="line['before']"/>
+              <div t-foreach="line['cuts']" t-as="cut">Remove from tranche #<t t-out="cut[0]"/> · <t t-out="cut[1]"/> × <t t-out="cut[2]"/></div></td>
             <td><t t-out="line['revised']"/> <t t-out="line['unit']"/><div t-out="line['after']"/>
               <strong t-if="line['excess']">Includes <t t-out="line['excess']"/> previously measured excess at <t t-out="line['rate']"/> per unit.</strong></td>
             <td t-out="line['impact']"/>
@@ -58,6 +60,8 @@
         </t>
       </dl>
       <p t-foreach="v['files']" t-as="file"><a t-att-href="'%s/evidence/%s/%s' % (v['url'],v['version'],file[0])" t-out="file[1]"/></p>
+      <h4>Client review history</h4>
+      <ul><li t-foreach="history" t-as="event">Version <t t-out="event[0]"/> · <t t-out="event[1]"/> UTC · <t t-out="event[2]"/></li></ul>
       <form t-if="v['pending']" method="post" t-att-action="v['url'] + '/decision'" class="border rounded p-3 mb-4">
         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
         <input type="hidden" name="version" t-att-value="v['version']"/>

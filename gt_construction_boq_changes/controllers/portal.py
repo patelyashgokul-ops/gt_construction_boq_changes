@@ -34,8 +34,11 @@ class ConstructionPortal(CustomerPortal):
             result[k] = money(data[k])
         for line in data['lines']:
             identity = line['identity']
+            rates = {tid: rate for tid, _, rate, _ in line['components']}
             result['lines'].append(dict(code=identity['code'], name=identity['name'],
                 description=identity['description'], unit=identity['uom']['name'],
+                section=identity['section_code'], product=identity['product']['name'],
+                cuts=[(tid, qty, rates[tid]) for tid, qty in line['cuts']],
                 kind={'rate': 'Prospective rate change', 'new': 'New item', 'omit': 'Omission',
                       'increase': 'Increase', 'decrease': 'Decrease'}[line['kind']],
                 current=line['current_authorized_quantity'], revised=line['revised_quantity'],
@@ -52,18 +55,25 @@ class ConstructionPortal(CustomerPortal):
     def variation(self, vid, **kw):
         v = self._allowed(vid)
         if not v:
-            return request.not_found()
-        return request.render(MODULE + 'portal_detail', {'v': self._public(v)},
+            raise request.not_found()
+        labels = {'awaiting_client': 'Requested client review', 'approved': 'Client approved',
+                  'rejected': 'Client rejected', 'returned': 'Withdrawn for revision'}
+        history = [(log.proposal_version, log.occurred_at, labels[log.operation])
+                   for log in v.log_ids.sorted('id') if log.operation in labels and
+                   (log.new_state == 'awaiting_client' or log.previous_state == 'awaiting_client')]
+        return request.render(MODULE + 'portal_detail', {'v': self._public(v), 'history': history},
                               headers={'Cache-Control': 'private, no-store'})
 
     @http.route(BASE + '/<int:vid>/decision', type='http', auth='user', website=True, methods=['POST'], csrf=True)
     def decide(self, vid, **params):
         v = self._allowed(vid)
         if not v:
-            return request.not_found()
-        if (set(params) - {'version', 'fingerprint', 'decision', 'confirm', 'comment', 'reference'} or
+            raise request.not_found()
+        allowed = {'version', 'fingerprint', 'decision', 'confirm', 'comment', 'reference'}
+        if (set(params) - allowed or set(request.httprequest.form) - allowed - {'csrf_token'} or
                 not {'version', 'fingerprint', 'decision'} <= params.keys() or
-                any(not isinstance(x, str) or len(x) > 4000 for x in params.values()) or
+                any(not isinstance(x, str) or len(x) > 4000 or '\x00' in x for x in params.values()) or
+                request.httprequest.files or
                 request.httprequest.args or any(len(xs) != 1 for _, xs in request.httprequest.form.lists())):
             return request.make_response('Invalid decision fields.', status=400)
         try:
@@ -78,11 +88,11 @@ class ConstructionPortal(CustomerPortal):
     def evidence(self, vid, version, file_id, **kw):
         v = self._allowed(vid)
         if not v or v.proposal_version != version:
-            return request.not_found()
+            raise request.not_found()
         reviewed = {f['id']: f['checksum'] for f in json.loads(v.proposal_snapshot)['files'] if f['shared']}
         a = v.shared_ids.filtered(lambda f: f.id == file_id)
         if not a or reviewed.get(file_id) != a.checksum or a.res_model != v._name or a.res_id != v.id:
-            return request.not_found()
+            raise request.not_found()
         return request.make_response(a.raw.content, headers=[('Content-Type', 'application/octet-stream'),
             ('Content-Disposition', content_disposition(a.name)), ('X-Content-Type-Options', 'nosniff'),
             ('Cache-Control', 'private, no-store'), ('Content-Security-Policy', "default-src 'none'")])
