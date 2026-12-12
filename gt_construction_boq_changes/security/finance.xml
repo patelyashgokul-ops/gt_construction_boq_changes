@@ -1,0 +1,153 @@
+<odoo>
+  <record id="finance_rule_certificate_0" model="ir.access">
+    <field name="name">certificate company</field>
+    <field name="model_id" ref="model_gt_boq_certificate"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="finance_rule_certificate_1" model="ir.access">
+    <field name="name">certificate assignment</field>
+    <field name="model_id" ref="model_gt_boq_certificate"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="finance_rule_certificate_2" model="ir.access">
+    <field name="name">certificate project</field>
+    <field name="model_id" ref="model_gt_boq_certificate"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+
+  <record id="finance_rule_certificate_line_0" model="ir.access">
+    <field name="name">certificate_line company</field>
+    <field name="model_id" ref="model_gt_boq_certificate_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="finance_rule_certificate_line_1" model="ir.access">
+    <field name="name">certificate_line assignment</field>
+    <field name="model_id" ref="model_gt_boq_certificate_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="finance_rule_certificate_line_2" model="ir.access">
+    <field name="name">certificate_line project</field>
+    <field name="model_id" ref="model_gt_boq_certificate_line"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+
+  <record id="finance_rule_finance_event_0" model="ir.access">
+    <field name="name">finance_event company</field>
+    <field name="model_id" ref="model_gt_boq_finance_event"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="finance_rule_finance_event_1" model="ir.access">
+    <field name="name">finance_event assignment</field>
+    <field name="model_id" ref="model_gt_boq_finance_event"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="finance_rule_finance_event_2" model="ir.access">
+    <field name="name">finance_event project</field>
+    <field name="model_id" ref="model_gt_boq_finance_event"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+
+  <record id="finance_rule_billing_allocation_0" model="ir.access">
+    <field name="name">billing_allocation company</field>
+    <field name="model_id" ref="model_gt_boq_billing_allocation"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="finance_rule_billing_allocation_1" model="ir.access">
+    <field name="name">billing_allocation assignment</field>
+    <field name="model_id" ref="model_gt_boq_billing_allocation"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="finance_rule_billing_allocation_2" model="ir.access">
+    <field name="name">billing_allocation project</field>
+    <field name="model_id" ref="model_gt_boq_billing_allocation"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+
+  <record id="finance_rule_billing_exception_0" model="ir.access">
+    <field name="name">billing_exception company</field>
+    <field name="model_id" ref="model_gt_boq_billing_exception"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="finance_rule_billing_exception_1" model="ir.access">
+    <field name="name">billing_exception assignment</field>
+    <field name="model_id" ref="model_gt_boq_billing_exception"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="finance_rule_billing_exception_2" model="ir.access">
+    <field name="name">billing_exception project</field>
+    <field name="model_id" ref="model_gt_boq_billing_exception"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+
+  <record id="finance_rule_dedication_0" model="ir.access">
+    <field name="name">dedication company</field>
+    <field name="model_id" ref="model_gt_boq_dedication"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="finance_rule_dedication_1" model="ir.access">
+    <field name="name">dedication assignment</field>
+    <field name="model_id" ref="model_gt_boq_dedication"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="finance_rule_dedication_2" model="ir.access">
+    <field name="name">dedication project</field>
+    <field name="model_id" ref="model_gt_boq_dedication"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+
+  <record id="finance_rule_finance_wizard_0" model="ir.access">
+    <field name="name">finance_wizard company</field>
+    <field name="model_id" ref="model_gt_boq_finance_wizard"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="finance_rule_finance_wizard_1" model="ir.access">
+    <field name="name">finance_wizard assignment</field>
+    <field name="model_id" ref="model_gt_boq_finance_wizard"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="finance_rule_finance_wizard_2" model="ir.access">
+    <field name="name">finance_wizard project</field>
+    <field name="model_id" ref="model_gt_boq_finance_wizard"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+
+  <record id="finance_rule_finance_entry_0" model="ir.access">
+    <field name="name">finance_entry company</field>
+    <field name="model_id" ref="model_gt_boq_finance_entry"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="finance_rule_finance_entry_1" model="ir.access">
+    <field name="name">finance_entry assignment</field>
+    <field name="model_id" ref="model_gt_boq_finance_entry"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('gt_construction_boq_changes.group_admin') else ['|',('contract_id.manager_id','=',user.id),('contract_id.assigned_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="finance_rule_finance_entry_2" model="ir.access">
+    <field name="name">finance_entry project</field>
+    <field name="model_id" ref="model_gt_boq_finance_entry"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,'=',1)] if user.has_group('project.group_project_manager') else ['|',('contract_id.project_id.privacy_visibility','in',['employees','portal']),('contract_id.project_id.allowed_internal_user_ids','in',[user.id])]</field>
+  </record>
+</odoo>

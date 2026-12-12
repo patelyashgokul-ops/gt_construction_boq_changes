@@ -438,7 +438,7 @@ class TestPortal(VariationCase, HttpCase):
         for record in (v, new, work, work.event_ids, self.c.current_revision_id, self.c.current_revision_id.line_ids):
             self.denied(lambda: record.with_user(self.other).read())
         self.assertEqual(before, self.env['account.move'].search_count([]))
-        self.assertNotIn('gt.boq.certificate', self.env.registry)
+        self.assertFalse(self.env['gt.boq.certificate'].search_count([('contract_id', '=', self.c.id)]))
         _logger.info('P3 Concrete 3250000 + 350000 + 10000 + 50000 = 3660000 reconciled by HTTP')
 
     def test_http_security_and_evidence(self):

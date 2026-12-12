@@ -1,7 +1,7 @@
 {
     'name': 'Construction BOQ Changes',
     'summary': 'Construction measurements, client-approved variations and revised BOQs',
-    'version': '20.0.3.0.0',
+    'version': '20.0.4.0.0',
     'author': 'Golok Technology',
     'category': 'Services/Project',
     'license': 'OPL-1',
@@ -9,11 +9,12 @@
     'currency': 'USD',
     'support': 'patelyash.gokul@gmail.com',
     'demo_url': 'mailto:patelyash.gokul@gmail.com?subject=Construction%20BOQ%20Changes%20-%20Schedule%20Demo',
-    'depends': ['project', 'sale', 'uom', 'mail', 'portal'],
+    'depends': ['project', 'sale', 'uom', 'mail', 'portal', 'account'],
     'data': ['security/groups.xml', 'security/ir.access.csv',
              'security/rules.xml', 'security/measurement_rules.xml',
              'security/commercial.xml', 'views/boq_views.xml', 'views/measurement_views.xml',
-             'views/portal.xml', 'views/commercial.xml'],
+             'views/portal.xml', 'views/commercial.xml',
+             'security/finance.xml', 'views/finance.xml'],
     'application': True,
     'installable': True,
 }
