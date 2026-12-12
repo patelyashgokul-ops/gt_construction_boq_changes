@@ -1,0 +1,98 @@
+<odoo>
+  <record id="center" model="ir.actions.client">
+    <field name="name">Construction BOQ Control Center</field>
+    <field name="tag">gt_boq.center</field>
+  </record>
+  <menuitem id="dashboard" name="Dashboard" parent="menu_boq" sequence="1"/>
+  <menuitem id="open_center" name="BOQ Control Center" parent="dashboard" action="center"/>
+  <record id="active_contracts" model="ir.actions.act_window">
+    <field name="name">Active Contracts</field><field name="res_model">gt.boq.contract</field>
+    <field name="domain">[('state','=','active')]</field>
+  </record>
+  <menuitem id="active_menu" parent="menu_boq" action="active_contracts" sequence="12"/>
+  <menuitem id="reporting" name="Reporting" parent="menu_boq" sequence="80"/>
+  <menuitem id="financial_menu" parent="reporting" action="action_contracts" name="Contract Financial Overview" groups="group_manager,group_billing"/>
+  <menuitem id="exception_menu" parent="reporting" action="center" name="Commercial Exceptions" groups="group_manager,group_billing"/>
+  <menuitem id="excess_menu" parent="reporting" action="action_live_excess" name="Excess Measurement Analysis"/>
+  <menuitem id="unbilled_menu" parent="reporting" action="fin_unbilled" name="Certified-but-Unbilled Analysis" groups="group_manager,group_billing"/>
+  <record id="follow_list" model="ir.ui.view">
+    <field name="name">BOQ client follow-up</field><field name="model">gt.boq.variation</field>
+    <field name="priority">80</field>
+    <field name="arch" type="xml">
+      <list create="0" decoration-danger="stale">
+        <field name="contract_id"/><field name="reference"/><field name="proposal_version"/>
+        <field name="partner_id"/><field name="contacts"/><field name="currency_id" column_invisible="True"/>
+        <field name="net_variation_amount"/><field name="sent_at"/><field name="waiting_days"/>
+        <field name="responsible_user_id"/><field name="last_reminder"/><field name="state"/><field name="stale"/>
+        <button type="object" name="action_remind_current" string="Send Client Reminder" context="{'review_version': proposal_version}" invisible="stale"/>
+      </list>
+    </field>
+  </record>
+  <record id="follow_action" model="ir.actions.act_window">
+    <field name="name">Client Approval Follow-up</field><field name="res_model">gt.boq.variation</field>
+    <field name="view_mode">list,form</field><field name="view_id" ref="follow_list"/>
+    <field name="domain">[('state','=','awaiting_client')]</field>
+  </record>
+  <menuitem id="follow_menu" parent="menu_variations" action="follow_action" groups="group_manager"/>
+  <record id="reminder_scope" model="ir.access">
+    <field name="name">Company review schedules</field><field name="model_id" ref="model_gt_boq_reminder"/>
+    <field name="operation">crud</field><field name="domain">[('company_id','in',company_ids),('company_id','in',user.company_ids.ids)]</field>
+  </record>
+  <record id="rule_list" model="ir.ui.view">
+    <field name="name">Review schedules</field><field name="model">gt.boq.reminder</field>
+    <field name="arch" type="xml"><list><field name="company_id"/><field name="category"/><field name="enabled"/>
+      <field name="days"/><field name="repeat"/><field name="email_clients"/><field name="result"/></list></field>
+  </record>
+  <record id="rule_form" model="ir.ui.view">
+    <field name="name">Review schedule</field><field name="model">gt.boq.reminder</field>
+    <field name="arch" type="xml"><form><sheet><group>
+      <field name="company_id"/><field name="category"/><field name="enabled"/>
+      <field name="days" string="First reminder after (UTC calendar days)"/><field name="repeat" string="Repeat every (days)"/>
+      <field name="fallback_id" domain="[('share','=',False),('company_ids','in',[company_id])]"/>
+      <field name="escalation_id" domain="[('share','=',False),('company_ids','in',[company_id])]"/>
+      <field name="email_clients" invisible="category != 'Client follow-up'"/><field name="result"/>
+    </group></sheet><chatter/></form></field>
+  </record>
+  <record id="rules_action" model="ir.actions.act_window">
+    <field name="name">Reminder Settings</field><field name="res_model">gt.boq.reminder</field>
+    <field name="view_mode">list,form</field>
+    <field name="help" type="html"><p>Create one schedule per company and obligation. Client emails require explicit opt-in.</p></field>
+  </record>
+  <menuitem id="rule_menu" parent="menu_configuration" action="rules_action" groups="group_admin"/>
+  <data noupdate="1">
+    <record id="cron_reviews" model="ir.cron">
+      <field name="name">Construction BOQ · Review outstanding obligations</field>
+      <field name="user_id" ref="base.user_root"/><field name="model_id" ref="model_gt_boq_reminder"/>
+      <field name="state">code</field><field name="code">model._cron_reviews()</field>
+      <field name="interval_number">1</field><field name="interval_type">days</field>
+    </record>
+  </data>
+  <record id="client_reminder" model="mail.template">
+    <field name="name">Reminder to review the current proposal</field><field name="model_id" ref="model_gt_boq_variation"/>
+    <field name="subject">Reminder to review the current proposal · {{ object.reference }}</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="body_html" type="html"><div><p>Reminder to review the current proposal</p>
+      <p><t t-out="object.company_id.name"/> · Contract <t t-out="object.contract_id.reference"/> · Variation <t t-out="object.reference"/> · Version <t t-out="object.proposal_version"/></p>
+      <p>Proposed change <t t-out="format_amount(object.net_variation_amount, object.currency_id)"/> <t t-out="object.currency_id.name"/></p>
+      <p><a t-att-href="object.get_base_url() + '/my/construction-variations/' + str(object.id)">Sign in to review</a>. This reminder does not constitute approval.</p>
+    </div></field>
+  </record>
+  <record id="client_rejection" model="mail.template">
+    <field name="name">Client declined the proposal</field><field name="model_id" ref="model_gt_boq_variation"/>
+    <field name="subject">Client declined the proposal · {{ object.reference }}</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="body_html" type="html"><div><p>Client declined the proposal</p>
+      <p><t t-out="object.company_id.name"/> · Contract <t t-out="object.contract_id.reference"/> · Variation <t t-out="object.reference"/> · Version <t t-out="object.proposal_version"/></p>
+      <p>Open Construction BOQ and review the variation with the responsible manager.</p>
+    </div></field>
+  </record>
+  <record id="management_escalation" model="mail.template">
+    <field name="name">Commercial review overdue</field><field name="model_id" ref="model_gt_boq_variation"/>
+    <field name="subject">Commercial review overdue · {{ object.reference }}</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="body_html" type="html"><div><p>Commercial review overdue</p>
+      <p><t t-out="object.company_id.name"/> · Contract <t t-out="object.contract_id.reference"/> · Variation <t t-out="object.reference"/> · Version <t t-out="object.proposal_version"/></p>
+      <p>Open Construction BOQ and review the variation with the responsible manager.</p>
+    </div></field>
+  </record>
+</odoo>
