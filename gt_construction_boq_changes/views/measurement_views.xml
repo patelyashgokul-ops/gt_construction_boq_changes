@@ -1,0 +1,125 @@
+<odoo>
+  <record id="measurement_list" model="ir.ui.view">
+    <field name="name">gt.boq.measurement.list</field><field name="model">gt.boq.measurement</field>
+    <field name="arch" type="xml"><list decoration-danger="has_excess_quantity" decoration-muted="state in ['cancelled','rejected']">
+      <field name="reference"/><field name="name"/><field name="contract_id"/><field name="project_id"/><field name="partner_id"/>
+      <field name="measurement_type"/><field name="measurement_date"/><field name="prepared_by_id"/><field name="manager_id" optional="hide"/>
+      <field name="has_excess_quantity"/><field name="excess_item_count"/><field name="company_id" groups="base.group_multi_company"/><field name="state" widget="badge"/>
+    </list></field>
+  </record>
+  <record id="measurement_search" model="ir.ui.view">
+    <field name="name">gt.boq.measurement.search</field><field name="model">gt.boq.measurement</field>
+    <field name="arch" type="xml"><search>
+      <field name="reference"/><field name="external_reference"/><field name="contract_id"/><field name="project_id"/><field name="partner_id"/><field name="manager_id"/><field name="measurement_date"/>
+      <field name="company_id" groups="base.group_multi_company"/>
+      <filter name="mine" string="My Measurements" domain="[('prepared_by_id','=',uid)]"/>
+      <filter name="submitted" string="Pending Verification" domain="[('state','=','submitted')]"/>
+      <filter name="verified" string="Pending Approval" domain="[('state','=','verified')]"/>
+      <filter name="approved" string="Approved" domain="[('state','=','approved')]"/>
+      <filter name="approved_excess" string="Approved Excess History" domain="[('state','=','approved'),('has_excess_quantity','=',True)]"/>
+      <filter name="projected_excess" string="Pending Excess Forecast" domain="[('state','in',['submitted','verified']),('has_excess_quantity','=',True)]"/>
+      <filter name="correction" string="Corrections" domain="[('measurement_type','=','correction')]"/>
+      <separator/><filter name="archived" string="Archived" domain="[('active','=',False)]"/>
+      <group><filter name="by_contract" string="Contract" context="{'group_by':'contract_id'}"/><filter name="by_project" string="Project" context="{'group_by':'project_id'}"/>
+        <filter name="by_customer" string="Customer" context="{'group_by':'partner_id'}"/><filter name="by_manager" string="Manager" context="{'group_by':'manager_id'}"/>
+        <filter name="by_state" string="State" context="{'group_by':'state'}"/><filter name="by_company" string="Company" context="{'group_by':'company_id'}"/>
+      </group>
+    </search></field>
+  </record>
+  <record id="measurement_form" model="ir.ui.view">
+    <field name="name">gt.boq.measurement.form</field><field name="model">gt.boq.measurement</field>
+    <field name="arch" type="xml"><form><header>
+      <button name="action_submit" type="object" string="Submit" class="oe_highlight" invisible="state != 'draft'" groups="gt_construction_boq_changes.group_engineer,gt_construction_boq_changes.group_surveyor"/>
+      <button name="action_verify" type="object" string="Verify" class="oe_highlight" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_surveyor"/>
+      <button name="action_approve" type="object" string="Approve Measurement" class="oe_highlight" invisible="state != 'verified'" groups="gt_construction_boq_changes.group_manager"/>
+      <button name="action_return" type="object" string="Return to Draft" invisible="state not in ['submitted','verified']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
+      <button name="action_reject" type="object" string="Reject" invisible="state not in ['submitted','verified']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
+      <button name="action_cancel" type="object" string="Cancel" invisible="state not in ['draft','submitted','verified']" groups="gt_construction_boq_changes.group_engineer,gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
+      <button name="action_correction" type="object" string="Create Quantity Correction" invisible="state != 'approved' or measurement_type != 'standard'" groups="gt_construction_boq_changes.group_engineer,gt_construction_boq_changes.group_surveyor"/>
+      <field name="state" widget="statusbar" statusbar_visible="draft,submitted,verified,approved"/>
+    </header><sheet>
+      <div class="alert alert-info" role="alert">Measurement approval records physical work only. It is not commercial authorization, certification, revenue recognition or permission to invoice.</div>
+      <div class="alert alert-warning" role="alert" invisible="not has_excess_quantity">Excess measured work requires commercial review in a future variation workflow. Actual quantities remain recorded in full.</div>
+      <field name="has_excess_quantity" invisible="1"/><field name="active" invisible="1"/>
+      <div class="oe_title"><h1><field name="name" readonly="state != 'draft'"/></h1><h3><field name="reference"/></h3></div>
+      <group string="Contract Information"><group>
+        <field name="contract_id" readonly="id"/><field name="project_id"/><field name="partner_id"/>
+        <field name="company_id" groups="base.group_multi_company"/><field name="currency_id" invisible="1"/>
+      </group><group><field name="measurement_type" readonly="state != 'draft'"/><field name="external_reference" readonly="state != 'draft'"/><field name="prepared_by_id"/></group></group>
+      <group string="Measurement Period"><field name="measurement_date" readonly="state != 'draft'"/><field name="period_start" readonly="state != 'draft'"/><field name="period_end" readonly="state != 'draft'"/></group>
+      <field name="location_description" readonly="state != 'draft'" placeholder="Work area / descriptive site reference"/>
+      <notebook>
+        <page string="Measured Work" name="measured_work">
+          <button name="action_add_items" type="object" string="Add BOQ Items" invisible="state != 'draft' or measurement_type != 'standard'" groups="gt_construction_boq_changes.group_engineer,gt_construction_boq_changes.group_surveyor"/>
+          <field name="line_ids" readonly="state != 'draft'" context="{'default_measurement_id': id}"><list editable="bottom" decoration-danger="excess_quantity &gt; 0">
+            <field name="contract_id" column_invisible="True"/><field name="boq_item_id" readonly="id"/><field name="section_id"/><field name="description" optional="hide"/><field name="uom_id"/>
+            <field name="work_location"/><field name="measurement_method" optional="hide"/><field name="current_quantity"/>
+            <field name="original_quantity" optional="hide"/><field name="authorized_quantity"/><field name="previous_approved_quantity"/>
+            <field name="projected_cumulative_quantity"/><field name="remaining_authorized_quantity"/><field name="excess_quantity"/>
+            <field name="incremental_excess_quantity" optional="hide"/><field name="excess_reduction_quantity" optional="hide"/>
+            <field name="currency_id" column_invisible="True"/><field name="reference_unit_rate" optional="hide"/><field name="indicative_value" optional="hide"/>
+            <field name="correction_source_line_id" optional="hide"/><field name="evidence_notes" optional="hide"/>
+          </list></field>
+        </page>
+        <page string="Quantity Summary"><group><field name="excess_item_count"/></group><p>Compare quantities per BOQ item and UoM. Historical approved lines show the calculations at their approval; live item summaries include subsequent approved corrections.</p></page>
+        <page string="Supporting Evidence"><group><field name="evidence_reference" readonly="state != 'draft'"/><field name="evidence_notes" readonly="state != 'draft'"/><field name="correction_reason" readonly="state != 'draft'" required="measurement_type == 'correction'"/></group><p>Attach measurement photos or signed records using the chatter attachment control before submission.</p></page>
+        <page string="Review and Approval"><group>
+          <field name="review_notes" readonly="state not in ['submitted','verified']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
+          <field name="approval_reference" readonly="state not in ['submitted','verified']" groups="gt_construction_boq_changes.group_manager"/>
+          <field name="excess_acknowledged" readonly="state != 'verified'" groups="gt_construction_boq_changes.group_manager"/>
+          <field name="return_reason" readonly="state not in ['submitted','verified']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
+          <field name="rejection_reason" readonly="state not in ['submitted','verified']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
+          <field name="submitted_by_id"/><field name="submitted_at"/><field name="verified_by_id"/><field name="verified_at"/><field name="approved_by_id"/><field name="approved_at"/>
+        </group></page>
+        <page string="Historical Snapshot"><group><field name="snapshot_version"/><field name="approval_sequence"/></group><field name="approval_snapshot"/>
+          <field name="audit_ids" readonly="1"><list create="0" edit="0" delete="0"><field name="operation"/><field name="actor_id"/><field name="occurred_at"/><field name="reason"/><field name="digest"/></list></field>
+        </page>
+      </notebook>
+    </sheet><chatter/></form></field>
+  </record>
+  <record id="excess_item_list" model="ir.ui.view"><field name="name">gt.boq.item.excess.list</field><field name="model">gt.boq.item</field>
+    <field name="arch" type="xml"><list create="0" edit="0" delete="0" decoration-danger="quantity_status == 'excess'" decoration-success="quantity_status == 'full'">
+      <field name="contract_id"/><field name="project_id"/><field name="partner_id"/><field name="section_id"/><field name="code"/><field name="name"/><field name="uom_id"/>
+      <field name="quantity" string="Original Quantity"/><field name="authorized_quantity"/><field name="measured_quantity"/><field name="pending_quantity" optional="hide"/>
+      <field name="remaining_quantity"/><field name="excess_quantity"/><field name="projected_excess_quantity" optional="hide"/><field name="physical_progress"/><field name="progress_applicable" optional="hide"/>
+      <field name="quantity_status" widget="badge"/><field name="latest_measurement_date"/><field name="manager_id"/><field name="company_id" groups="base.group_multi_company"/>
+      <button name="action_measurements" type="object" string="Approved Measurements" icon="fa-list"/>
+    </list></field>
+  </record>
+  <record id="excess_item_search" model="ir.ui.view"><field name="name">gt.boq.item.excess.search</field><field name="model">gt.boq.item</field>
+    <field name="arch" type="xml"><search><field name="contract_id"/><field name="project_id"/><field name="partner_id"/><field name="manager_id"/><field name="company_id" groups="base.group_multi_company"/>
+      <filter name="approved_excess" string="Approved Excess" domain="[('excess_quantity','&gt;',0)]"/>
+      <filter name="projected_excess" string="Projected Excess" domain="[('projected_excess_quantity','&gt;',0)]"/>
+      <group><filter name="project" string="Project" context="{'group_by':'project_id'}"/><filter name="customer" string="Customer" context="{'group_by':'partner_id'}"/><filter name="manager" string="Manager" context="{'group_by':'manager_id'}"/><filter name="company" string="Company" context="{'group_by':'company_id'}"/></group>
+    </search></field>
+  </record>
+  <record id="contract_measurement_form" model="ir.ui.view"><field name="name">gt.boq.contract.measurements</field><field name="model">gt.boq.contract</field><field name="inherit_id" ref="contract_form"/>
+    <field name="arch" type="xml"><xpath expr="//div[@name='button_box']" position="inside">
+      <button name="action_measurements" type="object" class="oe_stat_button" icon="fa-ruler"><field name="measurement_count" widget="statinfo" string="Measurements"/></button>
+      <button name="action_pending_measurements" type="object" class="oe_stat_button" icon="fa-clock-o"><field name="pending_measurement_count" widget="statinfo" string="Pending Measurements"/></button>
+      <button name="action_excess_items" type="object" class="oe_stat_button" icon="fa-exclamation-triangle"><field name="excess_item_count" widget="statinfo" string="Excess Items"/></button>
+      <button name="action_corrections" type="object" class="oe_stat_button" icon="fa-undo"><field name="correction_count" widget="statinfo" string="Quantity Corrections"/></button>
+    </xpath><xpath expr="//notebook" position="inside"><page string="Live Item Quantities"><field name="item_ids" readonly="1"><list create="0" edit="0" delete="0" decoration-danger="excess_quantity &gt; 0">
+      <field name="code"/><field name="name"/><field name="uom_id"/><field name="quantity"/><field name="authorized_quantity"/><field name="measured_quantity"/><field name="pending_quantity"/><field name="remaining_quantity"/><field name="excess_quantity"/><field name="physical_progress"/><field name="progress_applicable"/>
+    </list></field></page></xpath></field>
+  </record>
+  <record id="add_items_form" model="ir.ui.view"><field name="name">gt.boq.add.items.form</field><field name="model">gt.boq.add.items</field><field name="arch" type="xml"><form string="Add BOQ Items"><group><field name="measurement_id" readonly="1"/><field name="contract_id" invisible="1"/><field name="section_id"/><field name="item_ids" widget="many2many_tags"/></group>
+    <button name="action_load" type="object" string="Load Selected Items"/>
+    <field name="line_ids"><list editable="bottom" create="0"><field name="boq_item_id" readonly="1"/><field name="code"/><field name="description"/><field name="section_id"/><field name="uom_id"/><field name="original_quantity"/><field name="authorized_quantity"/><field name="previous_quantity"/><field name="remaining_quantity"/><field name="current_quantity"/><field name="work_location"/></list></field>
+    <footer><button name="action_add" type="object" string="Add Measurements" class="btn-primary"/><button special="cancel" string="Cancel"/></footer></form></field>
+  </record>
+  <record id="correction_wizard_form" model="ir.ui.view"><field name="name">gt.boq.correction.wizard.form</field><field name="model">gt.boq.correction.wizard</field><field name="arch" type="xml"><form string="Create Quantity Correction"><group><field name="measurement_id" readonly="1"/><field name="contract_id"/><field name="source_line_id"/><field name="boq_item_id"/><field name="uom_id"/><field name="original_quantity"/><field name="corrected_quantity"/><field name="remaining_quantity"/><field name="correction_quantity"/><field name="measurement_date"/><field name="reason"/><field name="evidence_reference"/></group><footer><button name="action_create" type="object" string="Create Draft Correction" class="btn-primary"/><button special="cancel" string="Cancel"/></footer></form></field></record>
+  <record id="action_measurements" model="ir.actions.act_window"><field name="name">All Measurements</field><field name="res_model">gt.boq.measurement</field><field name="view_mode">list,form</field></record>
+  <record id="action_my_measurements" model="ir.actions.act_window"><field name="name">My Measurements</field><field name="res_model">gt.boq.measurement</field><field name="view_mode">list,form</field><field name="domain">[('prepared_by_id','=',uid)]</field></record>
+  <record id="action_pending_verification" model="ir.actions.act_window"><field name="name">Pending Verification</field><field name="res_model">gt.boq.measurement</field><field name="view_mode">list,form</field><field name="domain">[('state','=','submitted')]</field></record>
+  <record id="action_pending_approval" model="ir.actions.act_window"><field name="name">Pending Approval</field><field name="res_model">gt.boq.measurement</field><field name="view_mode">list,form</field><field name="domain">[('state','=','verified')]</field></record>
+  <record id="action_quantity_corrections" model="ir.actions.act_window"><field name="name">Quantity Corrections</field><field name="res_model">gt.boq.measurement</field><field name="view_mode">list,form</field><field name="domain">[('measurement_type','=','correction')]</field></record>
+  <record id="action_excess_items" model="ir.actions.act_window"><field name="name">Excess Measurements</field><field name="res_model">gt.boq.item</field><field name="view_mode">list,form</field><field name="view_id" ref="excess_item_list"/><field name="search_view_id" ref="excess_item_search"/><field name="domain">[('contract_id.state','=','active')]</field><field name="context">{'search_default_approved_excess': 1}</field></record>
+  <menuitem id="menu_measurements" name="Measurements" parent="menu_boq" sequence="40"/>
+  <menuitem id="menu_all_measurements" name="All Measurements" parent="menu_measurements" action="action_measurements"/>
+  <menuitem id="menu_my_measurements" name="My Measurements" parent="menu_measurements" action="action_my_measurements"/>
+  <menuitem id="menu_pending_verification" name="Pending Verification" parent="menu_measurements" action="action_pending_verification" groups="gt_construction_boq_changes.group_surveyor"/>
+  <menuitem id="menu_pending_approval" name="Pending Approval" parent="menu_measurements" action="action_pending_approval" groups="gt_construction_boq_changes.group_manager"/>
+  <menuitem id="menu_excess_measurements" name="Excess Measurements" parent="menu_measurements" action="action_excess_items"/>
+  <menuitem id="menu_quantity_corrections" name="Quantity Corrections" parent="menu_measurements" action="action_quantity_corrections"/>
+</odoo>

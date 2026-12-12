@@ -26,9 +26,7 @@ class ItemMeasurementSummary(models.Model):
         baseline = service._authorization(approved)
         totals = service._totals(self)
         pending = service._totals(self, pending=True)
-        dates = {item.id: date for item, date in self.env['gt.boq.measurement.line']._read_group(
-            [('boq_item_id', 'in', self.ids), ('measurement_state', '=', 'approved')],
-            ['boq_item_id'], ['measurement_id.measurement_date:max'])} if False else {}
+        dates = {}
         # Grouping across a related path is not an aggregate API. Use a stored
         # related work date on lines so this remains one access-filtered query.
         for item, date in self.env['gt.boq.measurement.line']._read_group(
