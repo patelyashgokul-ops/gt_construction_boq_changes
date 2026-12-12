@@ -324,17 +324,30 @@ class Measurement(models.Model):
         for m in self:
             existing = m.activity_ids.filtered(lambda a: (a.summary or '').startswith('BOQ measurement: '))
             summary = 'BOQ measurement: ' + obligation if obligation else None
-            existing.filtered(lambda a: a.summary != summary).unlink()
-            existing = existing.exists()
             if not obligation:
+                existing.unlink()
                 continue
-            users = m.prepared_by_id if obligation == 'Returned for correction' else m.contract_id.manager_id
-            if obligation == 'Verification required':
-                users = m.contract_id.assigned_user_ids.filtered(lambda u: u.has_group(
-                    'gt_construction_boq_changes.group_surveyor'))
-            users = users.filtered(lambda u: not u.share and m.with_user(u).has_access('read'))
+            contract = m.contract_id
+            def eligible(user):
+                return user.active and not user.share and m.with_user(user).has_access('read')
+
+            if obligation == 'Returned for correction':
+                users = m.prepared_by_id.filtered(eligible)
+            elif obligation == 'Verification required':
+                users = contract.assigned_user_ids.filtered(lambda u: u.has_group(
+                    'gt_construction_boq_changes.group_surveyor') and eligible(u))
+            else:
+                approval = obligation in ('Approval required', 'Correction approval required')
+
+                def can_review(user):
+                    return (not approval or user != m.prepared_by_id) and user.has_group(
+                        'gt_construction_boq_changes.group_manager') and eligible(user)
+
+                users = contract.manager_id.filtered(can_review) or contract.assigned_user_ids.filtered(can_review)
             if not users:
                 raise ValidationError('Assign an authorized internal reviewer with measurement access.')
+            existing.filtered(lambda a: a.summary != summary or a.user_id not in users).unlink()
+            existing = existing.exists()
             for user in users:
                 if not existing.filtered(lambda a: a.summary == summary and a.user_id == user):
                     m.activity_schedule('mail.mail_activity_data_todo', summary=summary, user_id=user.id)
@@ -474,6 +487,7 @@ class Measurement(models.Model):
                 m._activities()
         return True
 
+    @api.depends('line_ids.excess_quantity')
     @api.depends_context('uid')
     def _compute_excess(self):
         self.line_ids.mapped('excess_quantity')
@@ -483,8 +497,11 @@ class Measurement(models.Model):
             m.excess_item_count = count
 
     def _search_excess(self, operator, value):
+        # Odoo normalizes boolean comparisons to membership tests against True.
+        if operator not in ('in', 'not in'):
+            return NotImplemented
         ids = self.search([]).filtered('has_excess_quantity').ids
-        return [('id', 'in' if (operator == '=' and value) or (operator == '!=' and not value) else 'not in', ids)]
+        return [('id', operator, ids)]
 
     def action_add_items(self):
         self.ensure_one()
@@ -554,6 +571,10 @@ class MeasurementLine(models.Model):
     _editable = {'measurement_id', 'boq_item_id', 'current_quantity', 'work_location', 'measurement_method',
                  'correction_source_line_id', 'evidence_notes'}
 
+    @api.depends('boq_item_id', 'current_quantity', 'measurement_type', 'measurement_id.state',
+                 'approved_previous_quantity_snapshot', 'approved_authorized_quantity_snapshot',
+                 'approved_cumulative_quantity_snapshot', 'approved_excess_quantity_snapshot',
+                 'approved_reference_rate_snapshot')
     @api.depends_context('uid')
     def _compute_quantities(self):
         items = self.boq_item_id

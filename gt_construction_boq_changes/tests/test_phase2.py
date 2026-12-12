@@ -8,7 +8,7 @@ from unittest.mock import patch
 from lxml import etree
 from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tests import tagged
+from odoo.tests import Form, tagged
 
 from .common import BoqCase, P
 
@@ -200,7 +200,12 @@ class TestPhase2(MeasurementCase):
         self.assertEqual(i.projected_excess_quantity, 30)
 
     def test_p2_t18_complete_workflow(self):
-        c, i = self.active_contract()
+        cubic_meter = self.env.ref('uom.product_uom_cubic_meter')
+        concrete = self.env['product.product'].create({
+            'name': 'Concrete placement', 'type': 'service', 'uom_id': cubic_meter.id})
+        c = self.contract()
+        i = self.item(c, quantity=500, product_id=concrete.id, uom_id=cubic_meter.id)
+        self.approve(c)
         original = c.original_amount
         baseline = c.evidence_ids.filtered(lambda e: e.operation == 'approval').snapshot
         invoices = self.env['account.move'].search_count([])
@@ -209,6 +214,7 @@ class TestPhase2(MeasurementCase):
         self.quantities(i, 530, 30)
         snapshots = [a.approval_snapshot, b.approval_snapshot]
         adjustment = self.approve_measurement(self.correction(b.line_ids, 10))
+        self.assertEqual((a | b | adjustment).line_ids.uom_id, cubic_meter)
         self.quantities(i, 520, 20)
         self.assertEqual(adjustment.line_ids.excess_reduction_quantity, 10)
         self.assertEqual(i.quantity, 500)
@@ -277,12 +283,16 @@ class TestPhase2(MeasurementCase):
         c, i = self.active_contract()
         m = self.measurement(c, i, 530)
         self.verify_measurement(m)
+        sheets = self.model('measurement')
+        self.assertIn(m, sheets.search([('state', '=', 'verified'), ('has_excess_quantity', '=', True)]))
+        self.assertNotIn(m, sheets.search([('has_excess_quantity', '=', False)]))
         manager = m.with_user(self.users['manager'])
         manager.write({'approval_reference': 'EXC', 'review_notes': 'Actual work'})
         self.denied(manager.action_approve)
         self.approve_measurement(m, verified=True)
         self.quantities(i, 530, 30)
         self.assertTrue(m.has_excess_quantity)
+        self.assertIn(m, sheets.search([('state', '=', 'approved'), ('has_excess_quantity', '=', True)]))
         self.assertEqual(m.line_ids.current_quantity, 530)
         self.assertIn(i, self.model('item').search([('excess_quantity', '>', 0)]))
         self.assertIn(i, self.model('item').search([('latest_measurement_date', '=', '2026-06-15')]))
@@ -554,6 +564,17 @@ class TestPhase2(MeasurementCase):
         self.assertIn('Approved excess', m.activity_ids.summary)
         self.approve_measurement(self.correction(m.line_ids, 30))
         self.assertFalse(m.activity_ids)
+        # A designated contact with read access alone cannot approve. Route to
+        # assigned managers, excluding even a multi-role preparer.
+        self.users['engineer'].group_ids += self.env.ref(P + 'group_manager')
+        for contact in ('engineer', 'viewer'):
+            other = self.contract(manager_id=self.users[contact].id)
+            item = self.item(other)
+            self.approve(other)
+            next_sheet = self.measurement(other, item, 1)
+            self.verify_measurement(next_sheet)
+            self.assertEqual(set(next_sheet.activity_ids.user_id.ids),
+                             {self.users['manager'].id, self.users['admin'].id})
 
     def test_p2_t53_add_wizard(self):
         c, i = self.active_contract()
@@ -628,6 +649,17 @@ class TestPhase2(MeasurementCase):
 
     def test_p2_t60_backend_ui_contract(self):
         c, i = self.active_contract()
+        # Drive the actual form onchange, including the parent warning, before save.
+        draft = self.measurement(c, i, 450)
+        form = Form(draft)
+        self.assertFalse(form.has_excess_quantity)
+        with form.line_ids.edit(0) as line:
+            line.current_quantity = 530
+            self.assertEqual(line.projected_cumulative_quantity, 530)
+            self.assertEqual(line.excess_quantity, 30)
+        self.assertTrue(form.has_excess_quantity)
+        self.assertEqual(form.excess_item_count, 1)
+        self.assertEqual(draft.line_ids.current_quantity, 450)
         for who, user in self.users.items():
             model = self.env['gt.boq.measurement'].with_user(user)
             for kind in ('list', 'form', 'search'):
