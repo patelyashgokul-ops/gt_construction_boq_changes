@@ -155,6 +155,26 @@ class WorkItem(models.Model):
                     item.excess_quantity and item.remaining_quantity):
                 raise ValidationError('Unreconciled measured balance for ' + item.code)
 
+    def _reconcile_sources(self):
+        """Check each standard source independently, including fully reversed work."""
+        lines = self.env['gt.boq.measurement.line']
+        domain = [('work_item_id', 'in', self.ids), ('measurement_state', '=', 'approved')]
+        standards = lines.search(domain + [('measurement_type', '=', 'standard')])
+        corrected = {source.id: q for source, q in lines._read_group(
+            domain + [('measurement_type', '=', 'correction')], ['correction_source_line_id'],
+            ['approved_quantity_snapshot:sum'])}
+        movements = self.env['gt.boq.allocation.event']._read_group(
+            [('work_item_id', 'in', self.ids), ('source_id', '!=', False)], ['source_id', 'work_item_id'],
+            ['allocated:sum', 'excess:sum'])
+        if len(movements) != len(standards) or {s.id for s, *_ in movements} != set(standards.ids):
+            raise ValidationError('Missing or inconsistent measurement allocation sources.')
+        for source, item, allocated, excess in movements:
+            unit = item.uom_id
+            actual = source.approved_quantity_snapshot - corrected.get(source.id, 0)
+            if (source.work_item_id != item or unit.compare(allocated, 0) < 0 or unit.compare(excess, 0) < 0
+                    or unit.compare(actual, allocated + excess)):
+                raise ValidationError('Measurement source does not reconcile for ' + item.code)
+
 
 class Revision(models.Model):
     _name = 'gt.boq.revision'
@@ -406,6 +426,7 @@ class CommercialContract(models.Model):
     def _baseline(self):
         if self.current_revision_id:
             self.work_item_ids._reconcile()
+            self.work_item_ids._reconcile_sources()
             return
         evidence = self.evidence_ids.filtered(lambda e: e.operation == 'approval')
         if len(evidence) != 1 or digest(evidence.snapshot) != evidence.digest:
@@ -434,18 +455,23 @@ class CommercialContract(models.Model):
         for seq, m in enumerate(sheets.filtered(lambda s: s.state == 'approved'), 1):
             snapshot = json.loads(m.approval_snapshot)
             entries = {x['line_id']: x for x in snapshot['lines']}
-            if seq != m.approval_sequence or seq != snapshot['approval_sequence'] or (
+            if not m.line_ids or seq != m.approval_sequence or seq != snapshot['approval_sequence'] or (
                     snapshot['measurement_id'] != m.id or snapshot['type'] != m.measurement_type or
                     set(entries) != set(m.line_ids.ids)):
                 raise ValidationError('Inconsistent approval sequence or measurement snapshot.')
             for line in m.line_ids:
                 entry = entries[line.id]
-                if (entry['item_id'] != line.boq_item_id.id or line.approval_sequence != seq or
+                source = line.correction_source_line_id
+                if (bool(source) != (m.measurement_type == 'correction') or
+                        (source and (source.measurement_type != 'standard' or source.work_item_id != line.work_item_id
+                                     or source.approval_sequence >= seq)) or
+                        entry['item_id'] != line.boq_item_id.id or line.approval_sequence != seq or
                         entry['current'] != line.approved_quantity_snapshot or line.current_quantity != entry['current']
                         or entry['correction_source_line_id'] != line.correction_source_line_id.id):
                     raise ValidationError('Original measurement evidence mismatch.')
             ledger._measure(m, replay=True)
         items._reconcile()
+        items._reconcile_sources()
 
     @api.model
     def _migrate_commercial(self):

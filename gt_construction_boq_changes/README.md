@@ -1,4 +1,4 @@
-# Construction BOQ Changes — Phase 2
+# Construction BOQ Changes — Phase 3
 
 Odoo 20 Community original construction BOQs, review, approval and immutable
 baseline evidence. Amounts are tax-exclusive. Sales order links are reference-only.
@@ -7,8 +7,8 @@ Phase 2 adds incremental site measurements, independent verification and approva
 partial quantity corrections, immutable measurement snapshots, supporting evidence,
 native entry wizards, assigned review activities and live per-item excess controls.
 Measurement approval records physical facts. It confers no commercial authorization,
-certification, revenue recognition or invoice eligibility. No invoices or variations
-are created. External reference uniqueness reduces duplicate references; it cannot
+certification, revenue recognition or invoice eligibility. External reference
+uniqueness reduces duplicate references. It cannot
 establish that physical work was reported only once.
 
 Site Engineers and Surveyors prepare and edit their own assigned drafts. Surveyors
@@ -19,8 +19,8 @@ history. Administrators retain all workflow and historical immutability controls
 
 Only approved standard quantities less approved source-linked corrections enter
 official actuals. Submitted and verified quantities appear separately as signed
-pending quantities. Original authorization and reference rates resolve centrally
-from Phase 1 approval snapshots; Phase 3 can extend this resolver. Per item,
+pending quantities. The quantity service resolves effective authorization from
+commercial work identities and their rate events. Per item,
 cumulative = previous + current (or previous - correction), remaining = max(authorized
 - cumulative, 0), excess = max(cumulative - authorized, 0). Incremental excess is
 the excess increase; corrections expose excess reduction. Physical progress may
@@ -53,10 +53,58 @@ executed checks, installation/upgrade evidence, performance observations and lim
 UI verification uses real ORM view/field/action/menu contracts. Visual browser,
 CSS and responsive rendering are not verified, per the user's backend-only preference.
 
-The addon depends on Community `project`, `sale`, `mail`, and `uom`. `sale` brings
-Accounting and Portal transitively; this addon grants neither portal/public
-access nor billing capabilities. Their presence is necessary for the optional
-sales order reference. LGPL Community dependencies are compatible with OPL-1.
+## Commercial changes
+
+The addon explicitly depends on Community `project`, `sale`, `mail`, `uom` and
+`portal`. Accounting is installed transitively. The addon creates no accounting
+entries, invoices or certificates.
+
+1. Approve the original contract. Its immutable snapshot establishes Revision 0.
+   On upgrade, the migration maps original items to work items, links all sheets
+   and replays approved sheets by approval sequence. Check Commercial Exceptions
+   if a contract has missing or inconsistent history. A discrepancy rolls back
+   that contract's reconstruction and blocks new commercial approval.
+2. A Contract Manager opens Authorized Client Approvers and grants permission to
+   a specific active portal account for this customer and company. Revoke and
+   grant actions preserve the user, contact and acting manager in the audit log.
+3. A Quantity Surveyor creates a variation or starts from a live excess item.
+   Each existing item accepts one instruction per proposal. For reductions
+   or prospective repricing, select the unused quantities by tranche. Omission
+   requires zero actual work and no submitted or verified measurements.
+   An increase on the same identity restores omitted scope. For new work supply
+   a service, compatible unit, description and normalized commercial section
+   code and name. Reusing a section code requires the existing section name.
+4. Save before uploading files. Use the client evidence field to share reviewed
+   documents. Chatter and internal evidence are private. Submission freezes the
+   proposal and its file checksums. Returning to draft requires a reason.
+   Previously reviewed files remain immutable. Remove their links from the
+   draft and upload new evidence for a replacement version.
+5. A different Contract Manager reviews the evidence and impact, records notes,
+   approves internally and queues a portal invitation. Outgoing means queued,
+   exception means failed and sent reflects the server handoff. No receipt or
+   legally certified signature is implied. Manual resend is available.
+6. The client signs in at `/my/construction-variations`. The client can approve
+   the complete version or reject it with a reason. Use Create New Draft on a
+   rejected proposal to prepare a replacement with fresh evidence. Each accepted
+   version creates one locked revision. A conflicting revision or affected
+   measurement requires a new review.
+
+Portal users have no BOQ ORM grants. The private portal resolver checks the
+authenticated account against explicit contract grants before selecting orders
+with elevated access. QWeb receives a limited set of fields. Downloads require
+the authorized proposal, matching version, file membership and checksum.
+Decision POSTs require CSRF and the recorded version and digest. The service
+retains the real actor, locks and touches the contract, rechecks authorization,
+recalculates the proposal and applies it within one database savepoint.
+
+Rate tranche IDs establish oldest-first priority. Events carry signed changes
+to authorization, allocated quantity and excess. Reallocation transfers excess
+to capacity in source approval order. Corrections reverse source excess first,
+then exact allocations in reverse event order. Released capacity retains its
+original rate and can cover other excess. The current schedule and net allocations
+are derived from events. Revision lines retain the authorization schedule at
+approval independently of later measurements. Amounts are rounded once per item
+after summing its components. Pending positive and negative exposure can overlap.
 
 Roles are additive. Viewer, Site Engineer and Billing Officer can read assigned
 contracts only. Quantity Surveyors create and edit draft BOQs and submit them.
@@ -90,11 +138,10 @@ or tamper-proof storage is claimed. Attachments retain Odoo parent-record access
 checks; BOQ attachments cannot be public or token-accessible and are frozen on
 submission. Additional submitted evidence requires an authorized return to draft.
 
-Later phases must reference stable original item IDs. Phase 4 must address
-parallel billing against any linked sales order before enabling billing. Future
-measurements must retain actual excess quantities; certification must block excess
-until variation approval, and future rates must affect eligible unmeasured scope
-prospectively. Future billing must use standard account.move/account.move.line.
+Phase 4 must reserve identifiable net allocation events, protect certified
+commitments and draft invoices against corrections or reductions, reconcile
+posted invoices and credit notes and prevent parallel sales-order billing.
+Future billing must use standard account.move/account.move.line.
 No future-phase placeholder models are registered.
 
 Automated Odoo tests live in `tests/`; local scripts, reports, runtime data and logs
