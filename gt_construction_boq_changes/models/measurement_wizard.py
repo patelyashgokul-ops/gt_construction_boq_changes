@@ -74,7 +74,9 @@ class CorrectionWizard(models.TransientModel):
     corrected_quantity = fields.Float(compute='_compute_remaining', digits='Product Unit')
     remaining_quantity = fields.Float(compute='_compute_remaining', digits='Product Unit')
     correction_quantity = fields.Float(required=True, digits='Product Unit')
-    reason = fields.Text(required=True)
+    # The native binary widget needs a persisted transient ID before upload.
+    # Require the reason in the form and action, allowing an incomplete dialog.
+    reason = fields.Text()
     evidence_reference = fields.Char()
     attachment_ids = fields.Many2many('ir.attachment', string='Supporting Evidence')
     measurement_date = fields.Date(required=True, default=fields.Date.context_today)

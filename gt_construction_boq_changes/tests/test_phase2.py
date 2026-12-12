@@ -578,8 +578,11 @@ class TestPhase2(MeasurementCase):
         w.invalidate_recordset()
         self.assertEqual(w.remaining_quantity, 80)
         self.denied(lambda: w.with_user(self.outsider).action_create())
-        w2 = self.model('correction.wizard', 'engineer').create({'measurement_id': m.id,
-            'source_line_id': m.line_ids.id, 'correction_quantity': 10, 'reason': 'Photographed correction'})
+        opened = m.with_user(self.users['engineer']).action_correction()
+        w2 = self.model('correction.wizard', 'engineer').browse(opened['res_id'])
+        self.assertTrue(w2.exists())
+        self.denied(w2.action_create)
+        w2.write({'correction_quantity': 10, 'reason': 'Photographed correction'})
         evidence = self.env['ir.attachment'].with_user(self.users['engineer']).create({
             'name': 'Correction photo', 'raw': b'correction evidence', 'res_model': w2._name, 'res_id': w2.id})
         self.denied(lambda: evidence.write({'public': True}))
@@ -618,6 +621,7 @@ class TestPhase2(MeasurementCase):
                     self.assertEqual('action_approve' in buttons, who in ('manager', 'admin'))
                     self.assertEqual('action_verify' in buttons, who in ('surveyor', 'admin'))
                     self.assertEqual('action_submit' in buttons, who in ('engineer', 'surveyor', 'admin'))
+                    self.assertEqual('action_reject' in buttons, who in ('manager', 'admin'))
             self.env['gt.boq.contract'].with_user(user).get_view(view_type='form')
             menus = self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
             self.assertEqual(self.env.ref(P + 'menu_pending_approval').id in menus, who in ('manager', 'admin'))

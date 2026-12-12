@@ -498,8 +498,10 @@ class Measurement(models.Model):
         role(self.env, 'engineer', 'surveyor')
         if self.state != 'approved' or self.measurement_type != 'standard':
             raise UserError('Corrections require an approved standard measurement.')
+        wizard = self.env['gt.boq.correction.wizard'].create({
+            'measurement_id': self.id, 'source_line_id': self.line_ids[:1].id})
         return {'type': 'ir.actions.act_window', 'res_model': 'gt.boq.correction.wizard', 'view_mode': 'form',
-                'target': 'new', 'context': {'default_measurement_id': self.id}}
+                'target': 'new', 'res_id': wizard.id}
 
 
 class MeasurementLine(models.Model):
