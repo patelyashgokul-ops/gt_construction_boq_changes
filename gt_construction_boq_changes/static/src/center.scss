@@ -9,11 +9,11 @@
     summary { color: #2359b9; cursor: pointer; }
     .boq-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(unquote("min(100%, 195px)"), 1fr));
         gap: 12px;
         > * { min-width: 0; }
     }
-    .boq-charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); }
+    .boq-charts { grid-template-columns: repeat(auto-fit, minmax(unquote("min(100%, 310px)"), 1fr)); }
     article, .boq-grid > button {
         background: white;
         color: inherit;
@@ -29,3 +29,4 @@
     .boq-grid > button:hover, button:focus-visible { outline: 2px solid #245bd8; }
     .boq-line { background: #295eca; height: 7px; border-radius: 5px; margin: 4px 0 12px; }
 }
+

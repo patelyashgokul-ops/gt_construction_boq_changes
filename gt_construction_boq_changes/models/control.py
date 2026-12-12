@@ -32,6 +32,9 @@ class Control(models.Model):
         self.check_access('read')
         cur = self.currency_id
         values = {k: self[k] for k in LABELS if k in self._fields}
+        if not any(self.env.user.has_group(PREFIX+'group_'+g) for g in ('manager','surveyor')):
+            values.pop('pending_additions')
+            values.pop('pending_deductions')
         if not self.approved_at:
             values['original_amount'] = 0
         eligible = 0
@@ -80,7 +83,7 @@ class Control(models.Model):
         role(self.env, 'viewer')
         filters = {} if filters is None else filters
         if (not isinstance(filters, dict) or set(filters)-set(FILTERS)-{'start','end','query'}
-                or type(page) is not int or not 0 <= page <= 1000000
+                or type(page) is not int or not 0 <= page <= 1000000 or (drill is not None and not isinstance(drill,str))
                 or order not in ('reference','contract_date desc','currency_id','partner_id')
                 or any(not isinstance(v,str) or len(v)>120 for v in filters.values())):
             raise UserError('Invalid selection.')
@@ -109,6 +112,9 @@ class Control(models.Model):
                 if selected and (not selected.isdecimal() or int(selected) not in records.ids):
                     raise AccessError('Unavailable filter.')
                 if key == 'id':
+                    if filters.get('query'):
+                        records = records.filtered_domain(['|',('reference','ilike',filters['query']),
+                                                           ('name','ilike',filters['query'])])
                     records = records[:80] | records.browse(int(selected) if selected else [])
                 choices = {str(r.id):r.display_name for r in records}
             if selected:
@@ -158,7 +164,9 @@ class Control(models.Model):
             pending = orders.filtered(lambda v:v.state in PENDING)
             client = pending.filtered(lambda v:v.state=='awaiting_client')
             card('Internal variation review',pending.filtered(lambda v:v.state=='submitted'),'submitted_at','net_variation_amount')
-            card('Client review',client,'internal_approved_at','net_variation_amount')
+            card('Client review',client,'sent_at','net_variation_amount')
+            card('Approved internally · send for review',pending.filtered(lambda v:v.state=='internal_approved'),
+                 'internal_approved_at','net_variation_amount')
             card('Stale proposals',pending.filtered('stale'),'submitted_at')
             for c in client.contract_id:
                 flags[c.id].append('Client review')
@@ -169,6 +177,8 @@ class Control(models.Model):
         if commercial or finance:
             certs = related('certificate')
             card('Approve certificates',certs.filtered(lambda x:x.state=='submitted'),'submitted_at','amount')
+            card('Certification capacity conflicts',certs.filtered(lambda x:x.state=='submitted' and
+                any(l.quantity>l.allocation_event_id.certifiable for l in x.line_ids)),'submitted_at')
             card('Recertification holds · lines',contracts.segment_ids.filtered('on_hold'))
             period(certs.filtered(lambda x:x.state=='approved'),'approved_at','Certificates','amount')
         if finance:
@@ -207,7 +217,7 @@ class Control(models.Model):
                 rows.append(dict(item,reason=' · '.join(flags[c.id])))
         if finance:
             card('Billing integrity · contracts',problems)
-            card('Available for billing · certificates',certs.filtered(lambda x:x.contract_id not in problems and
+            card('Available for billing · certificates',certs.filtered(lambda x:x.state=='approved' and x.contract_id not in problems and
                  any(l.available_qty>0 for l in x.line_ids)),'approved_at')
             if problems:
                 totals.pop('available_amount',None)

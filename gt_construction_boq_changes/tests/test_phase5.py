@@ -4,9 +4,10 @@ import os
 from pathlib import Path
 from time import perf_counter
 
-from odoo.tests import HttpCase, tagged
+from odoo import api, Command, SUPERUSER_ID
+from odoo.tests import HttpCase, tagged, TransactionCase
 from .common import P
-from . import test_phase3, test_phase4
+from . import test_phase3, test_phase4, test_measurement_concurrency
 
 _logger = logging.getLogger(__name__)
 
@@ -24,6 +25,7 @@ class TestControl(test_phase3.VariationCase, HttpCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.journal = test_phase4.setup_chart(cls.env)
+        cls.env['ir.config_parameter'].set_param('report.url',cls.base_url())
         cls.users['billing'].group_ids += cls.env.ref('account.group_account_invoice')
 
     def dashboard(self, user='manager', **filters):
@@ -62,6 +64,22 @@ class TestControl(test_phase3.VariationCase, HttpCase):
         self.assertFalse(self.dashboard(id='')['metrics'])
         self.assertEqual(self.dashboard(id='',currency_id=str(self.currency.id))['metrics'][-1]['value'],'Not applicable')
 
+    def test_company_boundaries(self):
+        self.setup_contract()
+        manager = self.users['admin']
+        manager.company_ids = [Command.link(self.company2.id)]
+        project = self.project.copy(dict(company_id=self.company2.id))
+        other = self.model('contract','admin').with_company(self.company2).create(dict(
+            company_id=self.company2.id,project_id=project.id,partner_id=self.partner.id,name='Other site',
+            contract_date='2026-01-01',start_date='2026-01-02',expected_end_date='2026-12-31'))
+        self.denied(lambda:self.dashboard(id=str(other.id)))
+        self.denied(lambda:self.env['ir.actions.report'].with_user(self.users['manager'])._render_qweb_html(
+            P+'pdf_original',[self.c.id,other.id]))
+        self.assertEqual(other.with_context(allowed_company_ids=self.company2.ids).control_center()['count'],1)
+        multi = other.with_context(allowed_company_ids=[self.company.id,self.company2.id])
+        self.assertEqual(len(multi.control_center({'id':str(other.id)})['rows']),1)
+        self.assertEqual(multi.control_center({'id':str(self.c.id)})['rows'][0]['ref'],self.c.reference)
+
     def test_reminders(self):
         self.setup_contract()
         rules = self.model('reminder','admin')
@@ -90,6 +108,13 @@ class TestControl(test_phase3.VariationCase, HttpCase):
         self.decide(v)
         self.denied(lambda:v.action_client_reminder(v.proposal_version))
         self.assertFalse(v.activity_ids.filtered(lambda a:'scheduled review' in str(a.note)))
+
+    def test_integrity(self):
+        test_phase4.TestFinance.test_integrity_rollback(self)
+        data = self.dashboard()
+        self.assertEqual(data['warning'],1)
+        self.assertFalse(any(m['key']=='available_amount' for m in data['metrics']))
+        self.assertIn('Reconciliation required',data['rows'][0]['reason'])
 
     def test_reversal_consumes_credit(self):
         self.setup_contract()
@@ -195,11 +220,6 @@ class TestControl(test_phase3.VariationCase, HttpCase):
             if (root.scrollWidth > root.clientWidth + 2) throw new Error('Horizontal overflow');
             console.log('test successful');
         """, ready="document.querySelector('.o_boq_center article details')", login=self.users['manager'].login, timeout=180)
-
-
-from odoo import api, SUPERUSER_ID
-from odoo.tests import TransactionCase
-from . import test_measurement_concurrency
 
 
 @tagged('post_install','-at_install')

@@ -106,7 +106,7 @@ class Reports(models.Model):
                     sum(changes.mapped('deduction_amount')),cur.round(rev.revised_contract_amount-rev.original_contract_amount),
                     rev.revised_contract_amount]))])
             table('Authority','Revision|Variation|Change',[(r.name,r.source_variation_id.reference,money(r.approved_variation_amount))
-                for r in c.revision_ids if r.source_variation_id in changes and r.source_variation_id])
+                for r in c.revision_ids if r.source_variation_id and r.source_variation_id in changes])
             rows = []
             for l in rev.line_ids:
                 i = json.loads(l.identity_snapshot)
@@ -208,7 +208,8 @@ class Reports(models.Model):
                      num(l.net_qty),num(l.held_qty), '—' if bad else num(l.available_qty),'—' if bad else money(l.available_amount))
                     for l in lines])
             else:
-                notes.append(f'Internal review {c.internal_count} · Client review {c.awaiting_count}')
+                if 'pending_additions' in values:
+                    notes.append(f'Internal review {c.internal_count} · Client review {c.awaiting_count}')
                 notes.extend(e.name for e in c.exception_ids if not e.resolved)
                 for label,key in [('Section','section_code'),('Work item','work_item_id'),('Certificate','certificate_id')]:
                     table(label,label+'|Certified|Billed|Draft|Held|Available',[

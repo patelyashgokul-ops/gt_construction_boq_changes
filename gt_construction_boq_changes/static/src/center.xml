@@ -1,11 +1,11 @@
 <templates xml:space="preserve">
   <t t-name="gt_construction_boq_changes.ControlCenter">
     <main class="o_boq_center o_action overflow-auto">
-      <t t-set="d" t-value="state.data"/>
+      <t t-set="d" t-value="this.state.data"/>
       <header class="d-flex flex-wrap align-items-center gap-2">
         <h1 class="me-auto">Construction BOQ Control Center</h1>
-        <button class="btn btn-light" t-on-click="reset">Reset filters</button>
-        <button class="btn btn-primary" t-on-click="() => this.reload(state.page)">Refresh</button>
+        <button class="btn btn-light" t-on-click="() => this.reset()">Reset filters</button>
+        <button class="btn btn-primary" t-on-click="() => this.reload(this.state.page)">Refresh</button>
       </header>
       <details class="my-3"><summary>Workflow guide</summary>
         <ol>
@@ -20,16 +20,16 @@
       <div class="boq-grid" t-if="d">
         <label t-foreach="d.options" t-as="o" t-key="o.key"><t t-out="o.label"/>
           <select class="form-select" t-on-change="(ev) => this.filter(o.key, ev)">
-            <option value="" t-att-selected="!state.filters[o.key]">All</option>
-            <option t-foreach="o.choices" t-as="choice" t-key="choice[0]" t-att-value="choice[0]" t-att-selected="state.filters[o.key] === choice[0]" t-out="choice[1]"/>
+            <option value="" t-att-selected="!this.state.filters[o.key]">All</option>
+            <option t-foreach="o.choices" t-as="choice" t-key="choice[0]" t-att-value="choice[0]" t-att-selected="this.state.filters[o.key] === choice[0]" t-out="choice[1]"/>
           </select>
         </label>
-        <label>Search contracts<input class="form-control" type="search" t-att-value="state.filters.query || ''" t-on-change="(ev) => this.filter('query', ev)"/></label>
-        <label>Activity from<input class="form-control" type="date" t-att-value="state.filters.start || ''" t-on-change="(ev) => this.filter('start', ev)"/></label>
-        <label>Activity through<input class="form-control" type="date" t-att-value="state.filters.end || ''" t-on-change="(ev) => this.filter('end', ev)"/></label>
+        <label>Search contracts<input class="form-control" type="search" t-att-value="this.state.filters.query || ''" t-on-change="(ev) => this.filter('query', ev)"/></label>
+        <label>Activity from<input class="form-control" type="date" t-att-value="this.state.filters.start || ''" t-on-change="(ev) => this.filter('start', ev)"/></label>
+        <label>Activity through<input class="form-control" type="date" t-att-value="this.state.filters.end || ''" t-on-change="(ev) => this.filter('end', ev)"/></label>
       </div>
-      <p t-if="state.busy" role="status" class="mt-4">Loading contract balances…</p>
-      <p t-elif="state.error" role="alert" class="alert alert-danger">Unable to load this selection. Check access and dates, then refresh or reset.</p>
+      <p t-if="this.state.busy" role="status" class="mt-4">Loading contract balances…</p>
+      <p t-elif="this.state.error" role="alert" class="alert alert-danger">Unable to load this selection. Check access and dates, then refresh or reset.</p>
       <p t-elif="!d.count" class="mt-4">No accessible contracts match these filters.</p>
       <t t-else="">
         <h2>Current balances · <t t-out="d.count"/> contracts <t t-out="d.currency"/></h2>
@@ -43,7 +43,7 @@
         <h2>Action required</h2>
         <div class="boq-grid">
           <button t-foreach="d.cards" t-as="a" t-key="a.label" t-att-class="a.count ? 'boq-open' : ''"
-            t-on-click="() => this.reload(state.page, a.label)">
+            t-on-click="() => this.reload(this.state.page, a.label)">
             <t t-out="a.label"/><strong t-out="a.count"/><span t-out="a.value"/>
             <small t-if="a.since">Oldest · <t t-out="a.since"/> · <t t-out="a.manager"/></small>
           </button>
@@ -82,10 +82,11 @@
             <div class="boq-grid"><div t-foreach="row.metrics" t-as="m" t-key="m.label"><t t-out="m.label"/> · <b t-out="m.value"/></div></div>
           </details>
         </article>
-        <button class="btn btn-light" t-att-disabled="!state.page" t-on-click="() => this.reload(state.page-1)">Previous</button>
-        <span class="mx-3" t-out="state.page+1"/>
-        <button class="btn btn-light" t-att-disabled="!d.more" t-on-click="() => this.reload(state.page+1)">Next</button>
+        <button class="btn btn-light" t-att-disabled="!this.state.page" t-on-click="() => this.reload(this.state.page-1)">Previous</button>
+        <span class="mx-3" t-out="this.state.page+1"/>
+        <button class="btn btn-light" t-att-disabled="!d.more" t-on-click="() => this.reload(this.state.page+1)">Next</button>
       </t>
     </main>
   </t>
 </templates>
+

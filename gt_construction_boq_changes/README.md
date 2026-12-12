@@ -182,3 +182,19 @@ customer database. See `.test/phase1_report.md` for executed evidence and status
 Optional linked sales orders require the user's normal Sales access. BOQ roles do not grant Sales permissions.
 
 Every original section/item mutation also increments a protected parent counter. This forces a PostgreSQL serialization failure for stale transactions even when the monetary total remains zero.
+
+## Phase 5 control center
+
+Open **Construction BOQ → Dashboard → BOQ Control Center**. Select a contract currency before comparing monetary totals. The search box accepts a contract reference or title and narrows the first 80 contract choices. Use the expanded details for individual contracts. The dashboard renders up to 12 contracts per page. Clear filters after changing permitted companies.
+
+Current balances use approved baselines and revisions, active allocations priced at the original tranche rates, approved certification less reversals, and linked untaxed billing only. Deductions carry a minus sign. Proposed changes include outstanding stale proposals. A credit stays held until release or an eligible approved reversal consumes it. The dashboard withholds available totals when reconciliation fails. Open the affected contract, run the existing reconciliation and review its allocation and exception records. The dashboard never changes accounting records.
+
+Period activity uses inclusive UTC approval dates for measurements, client-authorized revisions and certificates. Linked posted invoices and credits use their accounting date. Monthly amounts are in contract currency. Multiple currencies switch monthly activity to document counts. Neither activity nor the current balances reconstructs a historical closing balance. Billing and certification percentages measure financial progress. Payments, retention, advances and retrospective escalation are excluded.
+
+Use **Print** from the relevant contract, revision, measurement, variation or certificate. For a difference report open an approved revision, compare with an earlier revision on the same contract, then print. Use native list export for permitted source records and group monetary data by currency. A portal grant is required for every version-specific download.
+
+### Reminder settings
+
+A BOQ administrator creates a rule per company and category under Configuration. Workflow activities continue without a schedule. Scheduled processing is daily, as the Odoo system user. It locks each enabled rule and reviews up to 100 matching source records per invocation, advancing a cursor. Additional batches resume on subsequent runs. Allow for this delay on larger databases. The last batch result is shown in the rule list. Calendar days use UTC. A zero-day threshold makes the record due immediately. Positive repeat intervals also determine when an eligible escalation user takes priority.
+
+Verification and internal review start at submission. Measurement approval starts at verification. Client follow-up starts when the current version is offered to the client. Unbilled work uses certificate approval or later cancellation/release events. Draft billing starts at reservation, credit disposition at posting, and exceptions at detection. Assign users to the company, project and contract with the required role. Billing reviewers also need invoice permissions. Review missing recipients and errors before retrying. Automatic customer reminders are disabled by default. Only opt in for client follow-up after checking the customer's explicit portal grants and addresses. Mail queue state does not establish delivery or approval.
