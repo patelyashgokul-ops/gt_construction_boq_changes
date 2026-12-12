@@ -39,7 +39,7 @@
       <field name="state" widget="statusbar" statusbar_visible="draft,submitted,verified,approved"/>
     </header><sheet>
       <div class="alert alert-info" role="alert">Measurement approval records physical work only. It is not commercial authorization, certification, revenue recognition or permission to invoice.</div>
-      <div class="alert alert-warning" role="alert" invisible="not has_excess_quantity">Excess measured work requires commercial review in a future variation workflow. Actual quantities remain recorded in full.</div>
+      <div class="alert alert-warning" role="alert" invisible="not has_excess_quantity">Excess measured work requires commercial review through a variation. Actual quantities remain recorded in full.</div>
       <field name="has_excess_quantity" invisible="1"/><field name="active" invisible="1"/>
       <div class="oe_title"><h1><field name="name" readonly="state != 'draft'"/></h1><h3><field name="reference"/></h3></div>
       <group string="Contract Information"><group>
@@ -52,12 +52,12 @@
         <page string="Measured Work" name="measured_work">
           <button name="action_add_items" type="object" string="Add BOQ Items" invisible="state != 'draft' or measurement_type != 'standard'" groups="gt_construction_boq_changes.group_engineer,gt_construction_boq_changes.group_surveyor"/>
           <field name="line_ids" readonly="state != 'draft'" context="{'default_measurement_id': id}"><list editable="bottom" decoration-danger="excess_quantity &gt; 0">
-            <field name="contract_id" column_invisible="True"/><field name="boq_item_id" readonly="id"/><field name="section_id"/><field name="description" optional="hide"/><field name="uom_id"/>
+            <field name="contract_id" column_invisible="True"/><field name="work_item_id" readonly="id"/><field name="section_id"/><field name="description" optional="hide"/><field name="uom_id"/>
             <field name="work_location"/><field name="measurement_method" optional="hide"/><field name="current_quantity"/>
             <field name="original_quantity" optional="hide"/><field name="authorized_quantity"/><field name="previous_approved_quantity"/>
             <field name="projected_cumulative_quantity"/><field name="remaining_authorized_quantity"/><field name="excess_quantity"/>
             <field name="incremental_excess_quantity" optional="hide"/><field name="excess_reduction_quantity" optional="hide"/>
-            <field name="currency_id" column_invisible="True"/><field name="reference_unit_rate" optional="hide"/><field name="indicative_value" optional="hide"/>
+            <field name="currency_id" column_invisible="True"/><field name="rate_schedule"/>
             <field name="correction_source_line_id" optional="hide"/><field name="evidence_notes" optional="hide"/>
           </list></field>
         </page>
@@ -99,16 +99,16 @@
       <button name="action_pending_measurements" type="object" class="oe_stat_button" icon="fa-clock-o"><field name="pending_measurement_count" widget="statinfo" string="Pending Measurements"/></button>
       <button name="action_excess_items" type="object" class="oe_stat_button" icon="fa-exclamation-triangle"><field name="excess_item_count" widget="statinfo" string="Excess Items"/></button>
       <button name="action_corrections" type="object" class="oe_stat_button" icon="fa-undo"><field name="correction_count" widget="statinfo" string="Quantity Corrections"/></button>
-    </xpath><xpath expr="//notebook" position="inside"><page string="Live Item Quantities"><field name="item_ids" readonly="1"><list create="0" edit="0" delete="0" decoration-danger="excess_quantity &gt; 0">
+    </xpath><xpath expr="//notebook" position="inside"><page string="Original Items · Live Quantities"><field name="item_ids" readonly="1"><list create="0" edit="0" delete="0" decoration-danger="excess_quantity &gt; 0">
       <field name="code"/><field name="name"/><field name="uom_id"/><field name="quantity"/><field name="authorized_quantity"/><field name="measured_quantity"/><field name="pending_quantity"/><field name="remaining_quantity"/><field name="excess_quantity"/><field name="physical_progress"/><field name="progress_applicable"/>
     </list></field></page></xpath></field>
   </record>
-  <record id="add_items_form" model="ir.ui.view"><field name="name">gt.boq.add.items.form</field><field name="model">gt.boq.add.items</field><field name="arch" type="xml"><form string="Add BOQ Items"><group><field name="measurement_id" readonly="1"/><field name="contract_id" invisible="1"/><field name="section_id"/><field name="item_ids" widget="many2many_tags"/></group>
+  <record id="add_items_form" model="ir.ui.view"><field name="name">gt.boq.add.items.form</field><field name="model">gt.boq.add.items</field><field name="arch" type="xml"><form string="Add BOQ Items"><group><field name="measurement_id" readonly="1"/><field name="contract_id" invisible="1"/><field name="section_id"/><field name="work_ids" widget="many2many_tags"/></group>
     <button name="action_load" type="object" string="Load Selected Items"/>
-    <field name="line_ids"><list editable="bottom" create="0"><field name="boq_item_id" readonly="1"/><field name="code"/><field name="description"/><field name="section_id"/><field name="uom_id"/><field name="original_quantity"/><field name="authorized_quantity"/><field name="previous_quantity"/><field name="remaining_quantity"/><field name="current_quantity"/><field name="work_location"/></list></field>
+    <field name="line_ids"><list editable="bottom" create="0"><field name="work_item_id" readonly="1"/><field name="code"/><field name="description"/><field name="section_id"/><field name="uom_id"/><field name="original_quantity"/><field name="authorized_quantity"/><field name="previous_quantity"/><field name="remaining_quantity"/><field name="current_quantity"/><field name="work_location"/></list></field>
     <footer><button name="action_add" type="object" string="Add Measurements" class="btn-primary"/><button special="cancel" string="Cancel"/></footer></form></field>
   </record>
-  <record id="correction_wizard_form" model="ir.ui.view"><field name="name">gt.boq.correction.wizard.form</field><field name="model">gt.boq.correction.wizard</field><field name="arch" type="xml"><form string="Create Quantity Correction"><group><field name="measurement_id" readonly="1"/><field name="contract_id"/><field name="source_line_id"/><field name="boq_item_id"/><field name="uom_id"/><field name="original_quantity"/><field name="corrected_quantity"/><field name="remaining_quantity"/><field name="correction_quantity"/><field name="measurement_date"/><field name="reason" required="1"/><field name="evidence_reference"/><field name="attachment_ids" widget="many2many_binary"/></group><footer><button name="action_create" type="object" string="Create Draft Correction" class="btn-primary"/><button special="cancel" string="Cancel"/></footer></form></field></record>
+  <record id="correction_wizard_form" model="ir.ui.view"><field name="name">gt.boq.correction.wizard.form</field><field name="model">gt.boq.correction.wizard</field><field name="arch" type="xml"><form string="Create Quantity Correction"><group><field name="measurement_id" readonly="1"/><field name="contract_id"/><field name="source_line_id"/><field name="work_item_id"/><field name="uom_id"/><field name="original_quantity"/><field name="corrected_quantity"/><field name="remaining_quantity"/><field name="correction_quantity"/><field name="measurement_date"/><field name="reason" required="1"/><field name="evidence_reference"/><field name="attachment_ids" widget="many2many_binary"/></group><footer><button name="action_create" type="object" string="Create Draft Correction" class="btn-primary"/><button special="cancel" string="Cancel"/></footer></form></field></record>
   <record id="action_measurements" model="ir.actions.act_window"><field name="name">All Measurements</field><field name="res_model">gt.boq.measurement</field><field name="view_mode">list,form</field></record>
   <record id="action_my_measurements" model="ir.actions.act_window"><field name="name">My Measurements</field><field name="res_model">gt.boq.measurement</field><field name="view_mode">list,form</field><field name="domain">[('prepared_by_id','=',uid)]</field></record>
   <record id="action_pending_verification" model="ir.actions.act_window"><field name="name">Pending Verification</field><field name="res_model">gt.boq.measurement</field><field name="view_mode">list,form</field><field name="domain">[('state','=','submitted')]</field></record>

@@ -128,7 +128,7 @@ class ContractMeasurementSummary(models.Model):
             counts[c.id][0] += count
             counts[c.id][1] += count if state in ('submitted', 'verified') else 0
             counts[c.id][2] += count if kind == 'correction' else 0
-        items = self.env['gt.boq.item'].search([('contract_id', 'in', self.ids)])
+        items = self.env['gt.boq.work.item'].search([('contract_id', 'in', self.ids)])
         items.mapped('excess_quantity')
         for c in self:
             c.measurement_count, c.pending_measurement_count, c.correction_count = counts[c.id]
@@ -154,6 +154,6 @@ class ContractMeasurementSummary(models.Model):
     def action_excess_items(self):
         self.ensure_one()
         self.check_access('read')
-        action = self.env['ir.actions.act_window']._for_xml_id('gt_construction_boq_changes.action_excess_items')
+        action = self.env['ir.actions.act_window']._for_xml_id('gt_construction_boq_changes.action_work')
         action['domain'] = [('contract_id', '=', self.id), ('excess_quantity', '>', 0)]
         return action

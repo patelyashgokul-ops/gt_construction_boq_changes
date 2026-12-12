@@ -16,6 +16,10 @@ class Attachment(models.Model):
             message.check_access('read')
             if message.model != 'mail.message':
                 return self._boq_target({'res_model': message.model, 'res_id': message.res_id})
+        if model in ('gt.boq.variation', 'gt.boq.variation.line') and res_id:
+            record = self.env[model].browse(res_id)
+            record.check_access('read')
+            return record if model == 'gt.boq.variation' else record.variation_id
         if model in ('gt.boq.measurement', 'gt.boq.measurement.line') and res_id:
             record = self.env[model].browse(res_id)
             record.check_access('read')
@@ -53,12 +57,14 @@ class Attachment(models.Model):
             contract = self._boq_target(old)
             target = self._boq_target({**old, **vals})
             if contract or target:
-                if contract and contract._name == 'gt.boq.measurement' and any(
+                if contract and contract._name in ('gt.boq.measurement', 'gt.boq.variation') and any(
                         key in vals and vals[key] != old[key] for key in ('res_model', 'res_id')):
                     raise AccessError('Measurement evidence cannot be reparented.')
                 if vals.get('public', attachment.public) or vals.get('access_token', attachment.access_token):
                     raise AccessError('BOQ evidence cannot be public or token accessible.')
                 if contract:
+                    if contract._name == 'gt.boq.variation' and contract._reviewed_file(attachment.id):
+                        raise AccessError('Reviewed evidence is permanent.')
                     contract._draft()
                 if target and target != contract:
                     target._draft()
@@ -70,6 +76,8 @@ class Attachment(models.Model):
         for attachment in self:
             contract = self._boq_target({'res_model': attachment.res_model, 'res_id': attachment.res_id})
             if contract:
+                if contract._name == 'gt.boq.variation' and contract._reviewed_file(attachment.id):
+                    raise AccessError('Reviewed evidence is permanent.')
                 contract._draft()
                 if attachment.res_model == 'gt.boq.evidence':
                     raise AccessError('Approval evidence is immutable.')

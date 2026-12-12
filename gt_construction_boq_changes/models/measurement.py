@@ -18,6 +18,7 @@ class QuantityService(models.AbstractModel):
     _description = 'Authoritative BOQ quantity resolver'
 
     def _invalidate(self):
+        self.env['gt.boq.work.item'].invalidate_model(['pending_quantity', 'projected_excess_quantity'])
         self.env['gt.boq.item'].invalidate_model([
             'authorized_quantity', 'measured_quantity', 'pending_quantity', 'remaining_quantity',
             'excess_quantity', 'projected_excess_quantity', 'physical_progress', 'progress_applicable',
@@ -31,30 +32,29 @@ class QuantityService(models.AbstractModel):
             'measurement_count', 'pending_measurement_count', 'correction_count', 'excess_item_count'])
 
     def _authorization(self, items):
-        """Phase 3 extension point: resolve effective approved quantity/rate by item.
-
-        Phase 2 reads immutable approval evidence, never product prices or editable
-        master data. Stable item IDs permit later variation-created identities.
-        """
         items.check_access('read')
+        original = items._name == 'gt.boq.item'
+        work = self.env['gt.boq.work.item'].search([
+            ('original_boq_item_id', 'in', items.ids)]) if original else items
         result = {}
-        evidence = self.env['gt.boq.evidence'].search([
-            ('contract_id', 'in', items.contract_id.ids), ('operation', '=', 'approval')])
-        wanted = set(items.ids)
-        for event in evidence:
-            for line in json.loads(event.snapshot)['items']:
-                if line['baseline_item_id'] in wanted:
-                    result[line['baseline_item_id']] = {**line, 'authorized_quantity': line['quantity']}
-        if wanted - result.keys():
-            raise ValidationError('An approved baseline is required for every measured item.')
+        work.mapped('authorized_quantity')
+        for i in work:
+            key = i.original_boq_item_id.id if original else i.id
+            rates = {t.rate for t in i.tranche_ids if t.balance}
+            result[key] = {**json.loads(i.identity_snapshot), 'authorized_quantity': i.authorized_quantity,
+                           'unit_rate': next(iter(rates)) if len(rates) == 1 else 0.0,
+                           'schedule': i.rate_schedule}
+        if set(items.ids) - result.keys():
+            raise ValidationError('Commercial identity missing. Check the contract migration status.')
         return result
 
     def _totals(self, items, pending=False):
         items.check_access('read')
-        domain = [('boq_item_id', 'in', items.ids), ('measurement_id.state', 'in',
+        key = 'boq_item_id' if items._name == 'gt.boq.item' else 'work_item_id'
+        domain = [(key, 'in', items.ids), ('measurement_id.state', 'in',
                   ['submitted', 'verified'] if pending else ['approved'])]
         grouped = self.env['gt.boq.measurement.line']._read_group(
-            domain, ['boq_item_id', 'measurement_type'], ['current_quantity:sum'])
+            domain, [key, 'measurement_type'], ['current_quantity:sum'])
         result = dict.fromkeys(items.ids, 0.0)
         for item, kind, qty in grouped:
             result[item.id] += -qty if kind == 'correction' else qty
@@ -296,20 +296,21 @@ class Measurement(models.Model):
         vals = {f: self[f] for f in ('name', 'measurement_date', 'period_start', 'period_end',
                 'measurement_type', 'location_description', 'evidence_notes', 'evidence_reference', 'correction_reason')}
         vals.update(contract_id=self.contract_id.id, **defaults)
-        vals['line_ids'] = [Command.create({'boq_item_id': l.boq_item_id.id, 'current_quantity': l.current_quantity,
+        vals['line_ids'] = [Command.create({'work_item_id': l.work_item_id.id, 'current_quantity': l.current_quantity,
             'work_location': l.work_location, 'measurement_method': l.measurement_method,
             'evidence_notes': l.evidence_notes, 'correction_source_line_id': l.correction_source_line_id.id}) for l in self.line_ids]
         return self.create(vals)
 
     def _projection(self):
-        items = self.line_ids.boq_item_id
+        items = self.line_ids.work_item_id
         service = self.env['gt.boq.quantity.service']
         baseline = service._authorization(items)
         totals = service._totals(items)
-        return {str(l.id): {**service._calculate(baseline[l.boq_item_id.id]['authorized_quantity'], totals[l.boq_item_id.id],
+        return {str(l.id): {**service._calculate(baseline[l.work_item_id.id]['authorized_quantity'], totals[l.work_item_id.id],
                    l.current_quantity, l.measurement_type == 'correction'),
-                   'reference_rate': baseline[l.boq_item_id.id]['unit_rate'],
-                   'uom': baseline[l.boq_item_id.id]['uom']} for l in self.line_ids}
+                   'schedule': baseline[l.work_item_id.id]['schedule'],
+                   'reference_rate': baseline[l.work_item_id.id]['unit_rate'],
+                   'uom': baseline[l.work_item_id.id]['uom']} for l in self.line_ids}
 
     def _event(self, operation, reason, snapshot=None):
         for m in self:
@@ -440,18 +441,18 @@ class Measurement(models.Model):
                 ('contract_id', '=', m.contract_id.id), ('state', '=', 'approved')], order='approval_sequence desc', limit=1)
             sequence = last.approval_sequence + 1
             at = fields.Datetime.now()
-            baseline = self.env['gt.boq.quantity.service']._authorization(m.line_ids.boq_item_id)
+            baseline = self.env['gt.boq.quantity.service']._authorization(m.line_ids.work_item_id)
             line_snapshots = []
             for l in m.line_ids.sorted('id'):
                 q = projection[str(l.id)]
-                b = baseline[l.boq_item_id.id]
+                b = baseline[l.work_item_id.id]
                 approved = {'approved_quantity_snapshot': l.current_quantity,
                     'approved_authorized_quantity_snapshot': q['authorized'], 'approved_previous_quantity_snapshot': q['previous'],
                     'approved_cumulative_quantity_snapshot': q['cumulative'], 'approved_excess_quantity_snapshot': q['excess'],
                     'approved_reference_rate_snapshot': b['unit_rate'],
                     'approval_sequence': sequence}
                 super(MeasurementLine, l).write(approved)
-                line_snapshots.append({**q, 'line_id': l.id, 'item_id': l.boq_item_id.id, 'code': b['code'],
+                line_snapshots.append({**q, 'line_id': l.id, 'item_id': l.boq_item_id.id, 'work_item_id': l.work_item_id.id, 'code': b['code'],
                     'description': l.description, 'baseline_description': b['description'], 'uom': b['uom'],
                     'product': b['product'], 'original': b['quantity'], 'reference_rate': b['unit_rate'],
                     'work_location': l.work_location, 'method': l.measurement_method, 'evidence_notes': l.evidence_notes,
@@ -473,6 +474,7 @@ class Measurement(models.Model):
                 'correction_reason': m.correction_reason, 'excess_acknowledged': m.excess_acknowledged, 'lines': line_snapshots}
             super(Measurement, m).write({'state': 'approved', 'approved_by_id': self.env.uid, 'approved_at': at,
                 'approval_sequence': sequence, 'snapshot_version': 1, 'approval_snapshot': canonical(snapshot)})
+            self.env['gt.boq.allocation.event']._measure(m)
             m._event('correction_approved' if m.measurement_type == 'correction' else 'approved', m.review_notes, snapshot)
             if excess:
                 m._event('excess_acknowledged', 'Factual excess only; no commercial authorization', projection)
@@ -481,9 +483,9 @@ class Measurement(models.Model):
         # A later correction may resolve an older sheet's excess obligation.
         outstanding = self.search([('contract_id', 'in', self.contract_id.ids), ('state', '=', 'approved'),
             ('activity_ids.summary', '=', 'BOQ measurement: Approved excess requires commercial review')])
-        outstanding.line_ids.boq_item_id.mapped('excess_quantity')
+        outstanding.line_ids.work_item_id.mapped('excess_quantity')
         for m in outstanding:
-            if not any(i.excess_quantity > 0 for i in m.line_ids.boq_item_id):
+            if not any(i.excess_quantity > 0 for i in m.line_ids.work_item_id):
                 m._activities()
         return True
 
@@ -535,11 +537,16 @@ class MeasurementLine(models.Model):
     measurement_type = fields.Selection(related='measurement_id.measurement_type', store=True, index=True)
     measurement_state = fields.Selection(related='measurement_id.state', store=True, index=True)
     measurement_date = fields.Date(related='measurement_id.measurement_date', store=True, index=True)
-    boq_item_id = fields.Many2one('gt.boq.item', required=True, ondelete='restrict', index=True,
+    work_item_id = fields.Many2one('gt.boq.work.item', ondelete='restrict', index=True,
+        domain="[('contract_id', '=', contract_id), ('omitted', '=', False)]")
+    allocation_ids = fields.One2many('gt.boq.allocation.event', 'source_id', readonly=True)
+    rate_schedule = fields.Char(related='work_item_id.rate_schedule', string='Live rate schedule')
+    _work_unique = models.Constraint('UNIQUE(measurement_id, work_item_id)', 'Work item already measured.')
+    boq_item_id = fields.Many2one('gt.boq.item', ondelete='restrict', index=True,
                                  domain="[('contract_id', '=', contract_id)]")
-    section_id = fields.Many2one(related='boq_item_id.section_id', store=True)
-    product_id = fields.Many2one(related='boq_item_id.product_id', store=True)
-    uom_id = fields.Many2one(related='boq_item_id.uom_id', store=True)
+    section_id = fields.Many2one(related='work_item_id.section_id', store=True)
+    product_id = fields.Many2one(related='work_item_id.product_id', store=True)
+    uom_id = fields.Many2one(related='work_item_id.uom_id', store=True)
     currency_id = fields.Many2one(related='measurement_id.currency_id', store=True)
     description = fields.Text(readonly=True)
     work_location = fields.Char()
@@ -556,7 +563,7 @@ class MeasurementLine(models.Model):
     reference_unit_rate = fields.Monetary(compute='_compute_quantities')
     indicative_value = fields.Monetary(compute='_compute_quantities', string='Indicative Measurement Value — Not Certified')
     correction_source_line_id = fields.Many2one('gt.boq.measurement.line', ondelete='restrict', index=True,
-        domain="[('contract_id', '=', contract_id), ('boq_item_id', '=', boq_item_id), ('measurement_state', '=', 'approved'), ('measurement_type', '=', 'standard')]")
+        domain="[('contract_id', '=', contract_id), ('work_item_id', '=', work_item_id), ('measurement_state', '=', 'approved'), ('measurement_type', '=', 'standard')]")
     evidence_notes = fields.Text()
     approval_sequence = fields.Integer(readonly=True, copy=False)
     approved_quantity_snapshot = fields.Float(readonly=True, copy=False, digits='Product Unit')
@@ -568,23 +575,32 @@ class MeasurementLine(models.Model):
     _item_unique = models.Constraint('UNIQUE(measurement_id, boq_item_id)', 'A BOQ item can appear only once per sheet.')
     _quantity_positive = models.Constraint("CHECK(current_quantity > 0 AND current_quantity < 'Infinity'::float8)",
                                           'Measurement quantity must be strictly positive and finite.')
-    _editable = {'measurement_id', 'boq_item_id', 'current_quantity', 'work_location', 'measurement_method',
+    _editable = {'measurement_id', 'work_item_id', 'boq_item_id', 'current_quantity', 'work_location', 'measurement_method',
                  'correction_source_line_id', 'evidence_notes'}
 
-    @api.depends('boq_item_id', 'current_quantity', 'measurement_type', 'measurement_id.state',
+    def _resolve_preview(self):
+        legacy = self.filtered(lambda l: not l.id and not l.work_item_id and l.boq_item_id)
+        if legacy:
+            mapping = {w.original_boq_item_id.id: w for w in self.env['gt.boq.work.item'].search(
+                [('original_boq_item_id', 'in', legacy.boq_item_id.ids)])}
+            for l in legacy:
+                l.work_item_id = mapping.get(l.boq_item_id.id)
+
+    @api.depends('boq_item_id', 'work_item_id', 'current_quantity', 'measurement_type', 'measurement_id.state',
                  'approved_previous_quantity_snapshot', 'approved_authorized_quantity_snapshot',
                  'approved_cumulative_quantity_snapshot', 'approved_excess_quantity_snapshot',
                  'approved_reference_rate_snapshot')
     @api.depends_context('uid')
     def _compute_quantities(self):
-        items = self.boq_item_id
+        self._resolve_preview()
+        items = self.work_item_id
         service = self.env['gt.boq.quantity.service']
         baseline = service._authorization(items)
         totals = service._totals(items)
         for l in self:
-            b = baseline.get(l.boq_item_id.id, {})
+            b = baseline.get(l.work_item_id.id, {})
             approved = l.measurement_id.state == 'approved'
-            q = service._calculate(b.get('authorized_quantity', 0), totals.get(l.boq_item_id.id, 0), l.current_quantity,
+            q = service._calculate(b.get('authorized_quantity', 0), totals.get(l.work_item_id.id, 0), l.current_quantity,
                                    l.measurement_type == 'correction')
             if approved:
                 q.update(previous=l.approved_previous_quantity_snapshot,
@@ -607,16 +623,18 @@ class MeasurementLine(models.Model):
 
     def _validate(self):
         service = self.env['gt.boq.quantity.service']
-        baseline = service._authorization(self.boq_item_id)
-        totals = service._totals(self.boq_item_id)
+        baseline = service._authorization(self.work_item_id)
+        totals = service._totals(self.work_item_id)
         sources = self.correction_source_line_id
         corrections = self._read_group([('correction_source_line_id', 'in', sources.ids),
              ('measurement_state', '=', 'approved')], ['correction_source_line_id'], ['current_quantity:sum']) if sources else []
         corrected = {source.id: qty for source, qty in corrections}
         for l in self:
-            l.boq_item_id.check_access('read')
-            if l.boq_item_id.contract_id != l.contract_id:
+            l.work_item_id.check_access('read')
+            if l.work_item_id.contract_id != l.contract_id:
                 raise ValidationError('Measured BOQ item must belong to the sheet contract.')
+            if l.work_item_id.omitted:
+                raise ValidationError('Omitted work requires an approved restoration.')
             q = l.current_quantity
             if not math.isfinite(q) or q <= 0 or l.uom_id.compare(q, 0) <= 0:
                 raise ValidationError('Measurement quantity must be positive and finite at UoM precision.')
@@ -627,31 +645,32 @@ class MeasurementLine(models.Model):
                 source.check_access('read')
                 if not source or source.measurement_state != 'approved' or source.measurement_type != 'standard':
                     raise ValidationError('Correction source must be an approved standard measurement line.')
-                if source.contract_id != l.contract_id or source.boq_item_id != l.boq_item_id:
+                if source.contract_id != l.contract_id or source.work_item_id != l.work_item_id:
                     raise ValidationError('Correction source must match contract and BOQ item.')
                 if l.measurement_state != 'approved':
                     remaining = source.approved_quantity_snapshot - corrected.get(source.id, 0)
-                    if l.uom_id.compare(q, remaining) > 0 or l.uom_id.compare(totals[l.boq_item_id.id] - q, 0) < 0:
+                    if l.uom_id.compare(q, remaining) > 0 or l.uom_id.compare(totals[l.work_item_id.id] - q, 0) < 0:
                         raise ValidationError('Correction exceeds the remaining correctable source quantity.')
             elif source:
                 raise ValidationError('Only correction sheets may reference a correction source.')
-            if l.boq_item_id.id not in baseline:
+            if l.work_item_id.id not in baseline:
                 raise ValidationError('No approved baseline for this item.')
             l._check_company()
 
     @api.model_create_multi
     def create(self, vals_list):
         reject(self.env.context, {'default_' + f for f in self._fields if f not in self._editable})
-        defaults = self.default_get(['measurement_id', 'boq_item_id', 'current_quantity'])
+        defaults = self.default_get(['measurement_id', 'boq_item_id', 'work_item_id', 'current_quantity'])
         prepared = [{**defaults, **v} for v in vals_list]
         parents = self.env['gt.boq.measurement'].browse(sorted({v.get('measurement_id') for v in prepared if v.get('measurement_id')}))
         parents._draft()
-        items = self.env['gt.boq.item'].browse(sorted({v.get('boq_item_id') for v in prepared if v.get('boq_item_id')}))
+        self.env['gt.boq.work.item']._resolve_input(prepared)
+        items = self.env['gt.boq.work.item'].browse(sorted({v['work_item_id'] for v in prepared}))
         baseline = self.env['gt.boq.quantity.service']._authorization(items)
-        seen = {(l.measurement_id.id, l.boq_item_id.id) for l in parents.line_ids}
+        seen = {(l.measurement_id.id, l.work_item_id.id) for l in parents.line_ids}
         for vals in prepared:
             reject(vals, set(self._fields) - self._editable)
-            item = self.env['gt.boq.item'].browse(vals.get('boq_item_id'))
+            item = self.env['gt.boq.work.item'].browse(vals.get('work_item_id'))
             if not item or not vals.get('measurement_id'):
                 raise ValidationError('Measurement sheet and approved BOQ item are required.')
             key = (vals['measurement_id'], item.id)
@@ -688,7 +707,7 @@ class MeasurementLine(models.Model):
         parents = self.measurement_id
         parents._draft()
         self.invalidate_recordset()
-        if self.measurement_id != parents or 'measurement_id' in vals or 'boq_item_id' in vals:
+        if self.measurement_id != parents or 'measurement_id' in vals or 'boq_item_id' in vals or 'work_item_id' in vals:
             raise AccessError('Measurement lines cannot be reparented or assigned another item.')
         if 'current_quantity' in vals:
             for uom in self.uom_id:
