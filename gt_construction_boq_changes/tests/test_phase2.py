@@ -111,6 +111,8 @@ class TestPhase2(MeasurementCase):
         m = self.measurement(c, external_reference='  site-１ ')
         self.assertEqual(m.external_reference, 'SITE-1')
         self.denied(lambda: self.measurement(c, external_reference='SITE-1'))
+        self.denied(lambda: self.model('measurement', 'engineer').with_context(default_external_reference=' site-1 ').create({
+            'contract_id': c.id, 'location_description': 'Duplicate default reference'}))
         self.measurement(c)
         self.measurement(c)
 

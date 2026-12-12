@@ -51,7 +51,7 @@ class ItemMeasurementSummary(models.Model):
                 ['boq_item_id'], ['measurement_date:max']):
             dates[item.id] = date
         for item in self:
-            a = baseline.get(item.id, {}).get('quantity', item.quantity)
+            a = baseline.get(item.id, {}).get('authorized_quantity', item.quantity)
             p = item.uom_id.round(totals.get(item.id, 0))
             item.authorized_quantity = a
             item.measured_quantity = p

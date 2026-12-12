@@ -33,7 +33,7 @@
       <button name="action_verify" type="object" string="Verify" class="oe_highlight" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_surveyor"/>
       <button name="action_approve" type="object" string="Approve Measurement" class="oe_highlight" invisible="state != 'verified'" groups="gt_construction_boq_changes.group_manager"/>
       <button name="action_return" type="object" string="Return to Draft" invisible="state not in ['submitted','verified']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
-      <button name="action_reject" type="object" string="Reject" invisible="state not in ['submitted','verified']" groups="gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
+      <button name="action_reject" type="object" string="Reject" invisible="state not in ['submitted','verified']" groups="gt_construction_boq_changes.group_manager"/>
       <button name="action_cancel" type="object" string="Cancel" invisible="state not in ['draft','submitted','verified']" groups="gt_construction_boq_changes.group_engineer,gt_construction_boq_changes.group_surveyor,gt_construction_boq_changes.group_manager"/>
       <button name="action_correction" type="object" string="Create Quantity Correction" invisible="state != 'approved' or measurement_type != 'standard'" groups="gt_construction_boq_changes.group_engineer,gt_construction_boq_changes.group_surveyor"/>
       <field name="state" widget="statusbar" statusbar_visible="draft,submitted,verified,approved"/>

@@ -44,7 +44,7 @@ class QuantityService(models.AbstractModel):
         for event in evidence:
             for line in json.loads(event.snapshot)['items']:
                 if line['baseline_item_id'] in wanted:
-                    result[line['baseline_item_id']] = line
+                    result[line['baseline_item_id']] = {**line, 'authorized_quantity': line['quantity']}
         if wanted - result.keys():
             raise ValidationError('An approved baseline is required for every measured item.')
         return result
@@ -202,7 +202,7 @@ class Measurement(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         role(self.env, 'engineer', 'surveyor')
-        defaults = self.default_get(['contract_id', 'measurement_type', 'location_description', 'correction_reason',
+        defaults = self.default_get(['contract_id', 'measurement_type', 'location_description', 'correction_reason', 'external_reference',
                                      'measurement_date', 'period_start', 'period_end', 'name'])
         prepared = []
         reject(self.env.context, {'default_' + f for f in self._technical | self._review})
@@ -304,7 +304,7 @@ class Measurement(models.Model):
         service = self.env['gt.boq.quantity.service']
         baseline = service._authorization(items)
         totals = service._totals(items)
-        return {str(l.id): {**service._calculate(baseline[l.boq_item_id.id]['quantity'], totals[l.boq_item_id.id],
+        return {str(l.id): {**service._calculate(baseline[l.boq_item_id.id]['authorized_quantity'], totals[l.boq_item_id.id],
                    l.current_quantity, l.measurement_type == 'correction'),
                    'reference_rate': baseline[l.boq_item_id.id]['unit_rate'],
                    'uom': baseline[l.boq_item_id.id]['uom']} for l in self.line_ids}
@@ -384,12 +384,12 @@ class Measurement(models.Model):
         return True
 
     def action_reject(self):
-        role(self.env, 'surveyor', 'manager')
+        role(self.env, 'manager')
         self._lock()
         for m in self:
             if not (m.rejection_reason or '').strip():
                 raise ValidationError('A rejection reason is required.')
-            m._transition({'submitted', 'verified'}, 'rejected', ('surveyor', 'manager'), m.rejection_reason)
+            m._transition({'submitted', 'verified'}, 'rejected', ('manager',), m.rejection_reason)
         self._activities()
         return True
 
@@ -559,7 +559,7 @@ class MeasurementLine(models.Model):
         for l in self:
             b = baseline.get(l.boq_item_id.id, {})
             approved = l.measurement_id.state == 'approved'
-            q = service._calculate(b.get('quantity', 0), totals.get(l.boq_item_id.id, 0), l.current_quantity,
+            q = service._calculate(b.get('authorized_quantity', 0), totals.get(l.boq_item_id.id, 0), l.current_quantity,
                                    l.measurement_type == 'correction')
             if approved:
                 q.update(previous=l.approved_previous_quantity_snapshot,
