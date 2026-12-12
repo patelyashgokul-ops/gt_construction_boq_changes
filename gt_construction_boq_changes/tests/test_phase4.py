@@ -4,7 +4,7 @@ import time
 from unittest.mock import patch
 from odoo import Command, api
 from odoo.exceptions import LockError, UserError
-from odoo.tests import tagged, Form
+from odoo.tests import tagged, Form, new_test_user
 from .test_phase3 import VariationCase
 from . import test_concurrency, test_measurement_concurrency, test_phase3
 from .common import P
@@ -356,7 +356,12 @@ class TestFinance(VariationCase):
         move = self.env['account.move'].browse(request.action_confirm()['res_id'])
         self.assertEqual(move.invoice_payment_term_id, term)
         self.assertEqual((move.invoice_date_due - move.invoice_date).days, 30)
-        move.action_post()
+        accountant = new_test_user(self.env, login='gt097_accounting_only',
+            groups='base.group_user,account.group_account_invoice',
+            context={'no_reset_password': True})
+        self.denied(move.with_user(accountant).action_post)
+        self.assertEqual(move.state, 'draft')
+        move.with_user(self.users['billing']).action_post()
         self.assertEqual(move.amount_residual, 400)
         bank = self.env['account.journal'].search([
             ('type', '=', 'bank'), ('company_id', '=', self.company.id)], limit=1)
@@ -377,7 +382,7 @@ class TestFinance(VariationCase):
             'invoice_line_ids': [Command.create({
                 'product_id': self.product.id, 'quantity': 1, 'price_unit': 30})]})
         ordinary.invoice_line_ids.quantity = 2
-        ordinary.action_post()
+        ordinary.with_user(accountant).action_post()
         self.assertEqual(ordinary.amount_untaxed, 60)
         self.assertFalse(ordinary.boq_allocation_ids)
         self.balances(1000, 400, 0, 400, 0, 0, 600)
