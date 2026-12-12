@@ -26,7 +26,6 @@ class TestControl(test_phase3.VariationCase, HttpCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.journal = test_phase4.setup_chart(cls.env)
-        cls.env['ir.config_parameter'].set_param('report.url',cls.base_url())
         cls.users['billing'].group_ids += cls.env.ref('account.group_account_invoice')
 
     def dashboard(self, user='manager', **filters):
