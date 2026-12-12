@@ -4,6 +4,7 @@ Normal business operations never commit. These tests deliberately do so to
 exercise lock contention, REPEATABLE READ retries, stale reviews and uniqueness.
 """
 from psycopg2 import errors
+import uuid
 from odoo import api, Command
 from odoo.exceptions import LockError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged, new_test_user
@@ -24,7 +25,7 @@ class TestMeasurementConcurrency(TransactionCase):
             i = env['gt.boq.item'].browse(iid)
             i.write({'quantity': 500})
             engineer = new_test_user(env(su=True), context={'no_reset_password': True},
-                login='p2_race_engineer_%s' % cid,
+                login='p2_race_engineer_%s_%s' % (cid, uuid.uuid4().hex[:12]),
                 groups='base.group_user,project.group_project_user,gt_construction_boq_changes.group_engineer',
                 company_id=c.company_id.id, company_ids=[Command.set(c.company_id.ids)])
             c.write({'assigned_user_ids': [Command.link(engineer.id)]})
