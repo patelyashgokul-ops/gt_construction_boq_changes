@@ -484,6 +484,7 @@ class TestFinanceConcurrency(test_measurement_concurrency.TransactionCase):
             cr.commit()
         with self.independent_cursor() as a,self.independent_cursor() as b:
             ea,eb=self.environments(a,b,uid)
+            b.execute("SET lock_timeout = '3s'")
             def race(fn):
                 result=fn(ea)
                 with self.assertRaises(LockError):
@@ -498,22 +499,29 @@ class TestFinanceConcurrency(test_measurement_concurrency.TransactionCase):
                 return result
             def contract(env):
                 return env['gt.boq.contract'].browse(cid)
-            race(lambda env:wizard(env,contract(env),'approved',certificate_id=certs[int(env is eb)]).action_confirm())
-            def generate(env,source=False):
-                l=env['gt.boq.certificate'].browse(certs[0]).line_ids
-                original=env['account.move'].browse(source)
-                w=wizard(env,contract(env),'credit' if source else 'invoice',journal_id=journal,
-                         original_id=source,entry_ids=[entry(l.allocation_event_id,400,l.id,original.boq_allocation_ids.id)])
-                return w.action_confirm()['res_id']
-            inv=race(generate)
+            def compete(make):
+                # Persist both requests before taking the contract lock. Otherwise
+                # the second wizard insert waits on the FK before reaching the action.
+                requests=[make(n) for n in (0,1)]
+                a.commit()
+                b.rollback()
+                eb.invalidate_all()
+                return race(lambda env:requests[int(env is eb)].with_env(env).action_confirm())
+            compete(lambda n:wizard(ea,contract(ea),'approved',certificate_id=certs[n]))
+            def generate(source=False):
+                l=ea['gt.boq.certificate'].browse(certs[0]).line_ids
+                original=ea['account.move'].browse(source)
+                return compete(lambda n:wizard(ea,contract(ea),'credit' if source else 'invoice',journal_id=journal,
+                    original_id=source,entry_ids=[entry(l.allocation_event_id,400,l.id,original.boq_allocation_ids.id)]))['res_id']
+            inv=generate()
             race(lambda env:env['account.move'].browse(inv).action_post() if env is ea else
                  env['account.move'].browse(inv).button_cancel())
-            credit=race(lambda env:generate(env,inv))
+            credit=generate(inv)
             ea['account.move'].browse(credit).action_post()
             a.commit()
             eb.invalidate_all()
-            race(lambda env:wizard(env,contract(env),'release',
-                 allocation_id=env['account.move'].browse(credit).boq_allocation_ids.id).action_confirm())
+            compete(lambda n:wizard(ea,contract(ea),'release',
+                 allocation_id=ea['account.move'].browse(credit).boq_allocation_ids.id))
             self.assertEqual(contract(ea).available_amount,4000)
             a.rollback()
 
