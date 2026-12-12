@@ -305,6 +305,42 @@ class TestFinance(VariationCase):
         self.assertEqual(l.available_qty,7)
         self.denied(self.wiz('invoice',entry_ids=[entry(l.allocation_event_id,1,l.id)]).action_confirm)
 
+    def test_payment_and_unrelated_invoice(self):
+        self.setup_contract(10, 100)
+        self.product.taxes_id = False
+        line = self.certify((self.measure(10).line_ids.allocation_ids, 10)).line_ids
+        term = self.env.ref('account.account_payment_term_30days')
+        request = self.wiz('invoice', journal_id=self.journal.id, term_id=term.id,
+                           entry_ids=[entry(line.allocation_event_id, 4, line.id)])
+        move = self.env['account.move'].browse(request.action_confirm()['res_id'])
+        self.assertEqual(move.invoice_payment_term_id, term)
+        self.assertEqual((move.invoice_date_due - move.invoice_date).days, 30)
+        move.action_post()
+        self.assertEqual(move.amount_residual, 400)
+        bank = self.env['account.journal'].search([
+            ('type', '=', 'bank'), ('company_id', '=', self.company.id)], limit=1)
+        self.assertTrue(bank)
+        method = bank.inbound_payment_method_line_ids[:1]
+        method.payment_account_id = bank.default_account_id
+        register = self.env['account.payment.register'].with_context(
+            active_model='account.move', active_ids=move.ids).create({
+                'journal_id': bank.id, 'payment_method_line_id': method.id})
+        payment = register._create_payments()
+        self.assertEqual(payment.amount, 400)
+        self.assertEqual(move.amount_residual, 0)
+        self.assertTrue(move.line_ids.filtered(
+            lambda l: l.account_id.account_type == 'asset_receivable').reconciled)
+        ordinary = self.env['account.move'].create({
+            'move_type': 'out_invoice', 'partner_id': self.partner.id,
+            'journal_id': self.journal.id, 'invoice_date': move.invoice_date,
+            'invoice_line_ids': [Command.create({
+                'product_id': self.product.id, 'quantity': 1, 'price_unit': 30})]})
+        ordinary.invoice_line_ids.quantity = 2
+        ordinary.action_post()
+        self.assertEqual(ordinary.amount_untaxed, 60)
+        self.assertFalse(ordinary.boq_allocation_ids)
+        self.balances(1000, 400, 0, 400, 0, 0, 600)
+
     def test_views(self):
         self.setup_contract()
         e=self.measure(1).line_ids.allocation_ids

@@ -1,16 +1,20 @@
-# Construction BOQ Changes — Phase 4
+# Construction BOQ Changes
 
-Odoo 20 Community original construction BOQs, review, approval and immutable
-baseline evidence. Amounts are tax-exclusive. Sales order links are reference-only.
+Golok Technology · Odoo 20 Community only · OPL-1
 
-Phase 2 adds incremental site measurements, independent verification and approval,
-partial quantity corrections, immutable measurement snapshots, supporting evidence,
-native entry wizards, assigned review activities and live per-item excess controls.
-Measurement approval records physical facts. It confers no commercial authorization,
-certification, revenue recognition or invoice eligibility. External reference
-uniqueness reduces duplicate references. It cannot
-establish that physical work was reported only once.
+Keep the original bill of quantities (BOQ), site records, approved changes and customer billing together. A measurement records work on site. A client-approved change can authorize excess work. Certification requires separate approval, and a billing officer chooses what to invoice. Posting records the invoice. Payment and reconciliation are separate accounting steps. A posted credit stays on hold until a documented decision.
 
+## Installation and first contract
+
+1. Put the intact gt_construction_boq_changes directory on the server's addons path. Restart Odoo, update the Apps list in developer mode and install Construction BOQ Changes. Standard dependencies are Project, Sales (sale), Units of Measure, Discuss (mail), Portal and Accounting (account). Use a working PDF renderer and configure outgoing mail, the public portal URL and scheduled jobs. Check portal links with a test customer before inviting clients.
+2. Select the issuing company. Set its currency, localization and chart of accounts. Configure receivables, a sales journal, income accounts, payment terms, exchange rates and fiscal positions. Use saleable service products with compatible units and tax-exclusive sales taxes. Check product price precision before entering fractional rates.
+3. Give staff the appropriate BOQ roles in user settings. Grant access to the company and project, then assign the people to the contract. Keep preparer and approver duties separate. Grant standard invoicing permissions independently. Create the customer, its portal contact and the project.
+4. As a Quantity Surveyor create a contract under Construction BOQ. Choose the customer, project, currency, dates and manager. Save, add sections with distinct codes and assign each item to its section. Enter the item code, service, description, unit, quantity and rate. Check the untaxed total before submitting.
+5. The manager checks the scope, enters notes and the approval reference and approves the baseline. Return errors to draft before approval. After activation, use variations to change the approved schedule.
+6. Open measurements for the active contract. Set the period, measurement date and location. Add BOQ items and enter only the increment for this sheet. Attach evidence or enter its external reference. Check previous, current, cumulative and excess quantities, then submit. A surveyor verifies the evidence and a manager records the approval decision. Review excess before certification.
+7. To correct a mistake, start a correction from the approved source, identify its line, give the reason and quantity and submit for review. If protected, settle commitments first as described below.
+
+## Site work and responsibilities
 Site Engineers and Surveyors prepare and edit their own assigned drafts. Surveyors
 verify submitted evidence; Contract Managers approve verified sheets prepared by
 someone else. Multiple roles never permit preparer self-approval. Billing Officers
@@ -48,15 +52,10 @@ sheets and locations for distinct work areas. Corrections refer only to approved
 standard source lines, never to another correction. Restoring work requires a new
 standard measurement with descriptive reference to the preceding correction.
 
-See `.test/phase2_report.md` and `.test/phase2_requirements_mapping.md` for actual
-executed checks, installation/upgrade evidence, performance observations and limits.
-UI verification uses real ORM view/field/action/menu contracts. Visual browser,
-CSS and responsive rendering are not verified, per the user's backend-only preference.
-
 ## Commercial changes
 
 The addon explicitly depends on Community `project`, `sale`, `mail`, `uom`,
-`portal` and `account`. Phase 4 adds explicit progress certification, draft customer billing and quantity-linked credits.
+`portal` and `account`. The addon includes explicit progress certification, draft customer billing and quantity-linked credits.
 
 1. Approve the original contract. Its immutable snapshot establishes Revision 0.
    On upgrade, the migration maps original items to work items, links all sheets
@@ -173,17 +172,11 @@ No group in this addon grants accounting access. Check reconciliation from
 the contract to refresh exceptions. Investigate discrepancies at their source.
 Never edit posted amounts to clear a warning.
 
-Automated Odoo tests live in `tests/`; local scripts, reports, runtime data and logs
-live in `.test/` and must be excluded from release packages in Phase 6. Use isolated
-databases only. The concurrency suite intentionally commits its own dedicated
-fixtures to exercise independent PostgreSQL transactions. Do not run it on a
-customer database. See `.test/phase1_report.md` for executed evidence and status.
-
 Optional linked sales orders require the user's normal Sales access. BOQ roles do not grant Sales permissions.
 
 Every original section/item mutation also increments a protected parent counter. This forces a PostgreSQL serialization failure for stale transactions even when the monetary total remains zero.
 
-## Phase 5 control center
+## Control center
 
 Open **Construction BOQ → Dashboard → BOQ Control Center**. Select a contract currency before comparing monetary totals. The search box accepts a contract reference or title and narrows the first 80 contract choices. Use the expanded details for individual contracts. The dashboard renders up to 12 contracts per page. Clear filters after changing permitted companies.
 
@@ -198,3 +191,17 @@ Use **Print** from the relevant contract, revision, measurement, variation or ce
 A BOQ administrator creates a rule per company and category under Configuration. Workflow activities continue without a schedule. Scheduled processing is daily, as the Odoo system user. It locks each enabled rule and reviews up to 100 matching source records per invocation, advancing a cursor. Additional batches resume on subsequent runs. Allow for this delay on larger databases. The last batch result is shown in the rule list. Calendar days use UTC. A zero-day threshold makes the record due immediately. Positive repeat intervals also determine when an eligible escalation user takes priority.
 
 Verification and internal review start at submission. Measurement approval starts at verification. Client follow-up starts when the current version is offered to the client. Unbilled work uses certificate approval or later cancellation/release events. Draft billing starts at reservation, credit disposition at posting, and exceptions at detection. Assign users to the company, project and contract with the required role. Billing reviewers also need invoice permissions. Review missing recipients and errors before retrying. Automatic customer reminders are disabled by default. Only opt in for client follow-up after checking the customer's explicit portal grants and addresses. Mail queue state does not establish delivery or approval.
+
+## Troubleshooting and recovery
+
+- **Missing record or action** — Check active companies, project visibility, assignment, role and state. For clients, check the exact account, active grant, version and proposal status. Reissue a stale proposal through review.
+- **Blocked correction** — Cancel eligible draft reservations first. Use quantity-linked credits for posted work and choose certification review where appropriate. Reverse a whole eligible certificate line, newest first for the item. Partial line reversals are unavailable. Obtain independent approval and resolve the resulting recertification hold by matching correction or authorized release. Never delete the source evidence.
+- **Billing mismatch** — Check the selected quantities against allocations, holds and active reservations. Compare untaxed totals in one contract currency. Check product income accounts, tax mapping, currency precision and accounting locks. Contact the accountant before changing configuration.
+- **Upgrade** — Back up the database and matching filestore. Upgrade the module on a restored copy first. Check original totals, revisions, evidence files, billing balances, grants and scheduled jobs before production deployment.
+- **Uninstall** — Treat removal as destructive. It can drop BOQ tables, links and approval evidence even when standard accounting documents survive. Retire access instead on a populated system. Never remove posted documents to force an uninstall. Recovery requires a consistent database and filestore restore.
+
+## Scope
+
+This addon focuses on customer BOQs. It excludes full construction ERP, tendering, BIM/CAD, measuring devices, subcontractor vendor billing and general construction cost accounting. There is no retrospective price escalation, arbitrary historical repricing, partial approval of a proposal, legally certified digital signature, retention calculation, advance recovery, down-payment allocation, price-only credit, custom tax engine, automatic posting, automatic refunds or automatic payment registration. Local statutory compliance needs independent review. Enterprise features and third-party integrations are outside the supported scope.
+
+For a demonstration or technical assistance contact [Golok Technology](mailto:patelyash.gokul@gmail.com) at patelyash.gokul@gmail.com. Include the module version and sanitized steps to reproduce an issue. Keep credentials and private customer records out of support requests.
