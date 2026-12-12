@@ -89,6 +89,16 @@ class TestFinance(VariationCase):
         _logger.info('P4 PERFORMANCE 500 items, 5000 measurements, 1000 segments, 500 allocations, %.3fs total, %.3fs summary, %s queries',
                      time.perf_counter()-start,time.perf_counter()-tick,self.cr.sql_log_count-count)
 
+        manager = self.c.with_user(self.users['manager'])
+        for label,fn in [('dashboard',lambda:manager.control_center()),
+                         ('filter',lambda:manager.control_center({'id':str(manager.id)})),
+                         ('summary',lambda:self.env['ir.actions.report'].with_user(self.users['manager'])._render_qweb_html(P+'pdf_summary',manager.ids))]:
+            self.env.invalidate_all()
+            tick,count = time.perf_counter(),self.cr.sql_log_count
+            result = fn()
+            _logger.info('P5 PERFORMANCE %s %.3fs %s queries',label,time.perf_counter()-tick,self.cr.sql_log_count-count)
+            self.assertTrue(result)
+
     def test_concrete(self):
         self.setup_contract(unit=self.env.ref('uom.product_uom_cubic_meter'))
         m,n = self.measure(350),self.measure(180)
@@ -596,4 +606,5 @@ class TestFinanceConcurrency(test_measurement_concurrency.TransactionCase):
                  allocation_id=ea['account.move'].browse(credit).boq_allocation_ids.id))
             self.assertEqual(contract(ea).available_amount,4000)
             a.rollback()
+
 

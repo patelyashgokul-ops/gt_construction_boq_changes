@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError, UserError
-from .boq import PREFIX, role
+from .boq import PREFIX
 
 _logger = logging.getLogger(__name__)
 # model, current state, default calendar days
@@ -41,6 +41,16 @@ class FollowUp(models.Model):
             v.sent_at = logs.filtered(lambda l:l.operation=='awaiting_client')[:1].occurred_at
             v.last_reminder = logs.filtered(lambda l:l.operation=='reminder').sorted('id',reverse=True)[:1].occurred_at
             v.waiting_days = (fields.Date.today()-v.sent_at.date()).days if v.sent_at else 0
+
+    def action_resend(self):
+        # Keep the original dispatch action for companies without a schedule.
+        self.ensure_one()
+        self.check_access('read')
+        scheduled = self.env['gt.boq.reminder'].sudo().search_count([
+            ('company_id','=',self.company_id.id),('category','=','Client follow-up')])
+        if scheduled:
+            return self.action_remind_current()
+        return super().action_resend()
 
     def action_remind_current(self):
         return self.action_client_reminder(self.env.context.get('review_version'))
@@ -103,7 +113,7 @@ class Reminder(models.Model):
             self.env.cr.execute('SELECT id FROM gt_boq_reminder WHERE id=%s FOR UPDATE SKIP LOCKED',[rule.id])
             if not self.env.cr.fetchone():
                 continue
-            rule = rule.with_company(rule.company_id).with_context(allowed_company_ids=[rule.company_id.id])
+            rule = rule.with_company(rule.company_id).with_context(allowed_company_ids=[rule.company_id.id],tz='UTC')
             name,state,_ = RULES[rule.category]
             domain = [('company_id','=',rule.company_id.id),('id','>',rule.cursor_id)]
             domain += [('state','=',state)] if state else [('resolved','=',False)]
@@ -114,7 +124,11 @@ class Reminder(models.Model):
             for record in batch:
                 try:
                     with self.env.cr.savepoint():
-                        updated += int(bool(rule._review(record)))
+                        result = rule._review(record)
+                        if result == 'unassigned':
+                            failed += 1
+                        else:
+                            updated += int(bool(result))
                 except Exception:
                     failed += 1
                     _logger.exception('BOQ scheduler rule %s failed on record %s',rule.id,record.id)
@@ -177,7 +191,8 @@ class Reminder(models.Model):
             (group!='billing' or u.has_group('account.group_account_invoice')))
         if not users:
             tasks.unlink()
-            raise ValidationError('No eligible reviewer.')
+            _logger.warning('BOQ schedule %s lacks an authorized recipient',self.id)
+            return 'unassigned'
         user = users[0]
         due = today-timedelta(days=age%self.repeat)
         marker = f'BOQ scheduled review · {self.category} · {due} UTC'

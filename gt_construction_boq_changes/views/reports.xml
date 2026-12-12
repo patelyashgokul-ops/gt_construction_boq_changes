@@ -68,6 +68,7 @@
   </record>
   <template id="print_measurement"><t t-call="gt_construction_boq_changes.statement"/></template>
   <record id="pdf_measurement" model="ir.actions.report">
+    <field name="group_ids" eval="[(6,0,[ref('group_manager'), ref('group_engineer'), ref('group_surveyor')])]"/>
     <field name="name">Site Measurement Sheet</field>
     <field name="model">gt.boq.measurement</field>
     <field name="report_type">qweb-pdf</field>
@@ -76,6 +77,7 @@
   </record>
   <template id="print_variation"><t t-call="gt_construction_boq_changes.statement"/></template>
   <record id="pdf_variation" model="ir.actions.report">
+    <field name="group_ids" eval="[(6,0,[ref('group_manager'), ref('group_surveyor')])]"/>
     <field name="name">Variation Order</field>
     <field name="model">gt.boq.variation</field>
     <field name="report_type">qweb-pdf</field>
@@ -84,6 +86,7 @@
   </record>
   <template id="print_certificate"><t t-call="gt_construction_boq_changes.statement"/></template>
   <record id="pdf_certificate" model="ir.actions.report">
+    <field name="group_ids" eval="[(6,0,[ref('group_manager'), ref('group_surveyor'), ref('group_billing')])]"/>
     <field name="name">Progress Certificate</field>
     <field name="model">gt.boq.certificate</field>
     <field name="report_type">qweb-pdf</field>
@@ -92,6 +95,7 @@
   </record>
   <template id="print_running"><t t-call="gt_construction_boq_changes.statement"/></template>
   <record id="pdf_running" model="ir.actions.report">
+    <field name="group_ids" eval="[(6,0,[ref('group_manager'), ref('group_billing')])]"/>
     <field name="name">Running Account Billing Statement</field>
     <field name="model">gt.boq.contract</field>
     <field name="report_type">qweb-pdf</field>
@@ -100,6 +104,7 @@
   </record>
   <template id="print_unbilled"><t t-call="gt_construction_boq_changes.statement"/></template>
   <record id="pdf_unbilled" model="ir.actions.report">
+    <field name="group_ids" eval="[(6,0,[ref('group_manager'), ref('group_billing')])]"/>
     <field name="name">Certified-but-Unbilled Statement</field>
     <field name="model">gt.boq.contract</field>
     <field name="report_type">qweb-pdf</field>
@@ -116,6 +121,7 @@
   </record>
   <template id="print_summary"><t t-call="gt_construction_boq_changes.statement"/></template>
   <record id="pdf_summary" model="ir.actions.report">
+    <field name="group_ids" eval="[(6,0,[ref('group_manager'), ref('group_billing')])]"/>
     <field name="name">Contract Financial Summary</field>
     <field name="model">gt.boq.contract</field>
     <field name="report_type">qweb-pdf</field>

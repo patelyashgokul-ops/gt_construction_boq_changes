@@ -26,7 +26,7 @@ PAGE = 12
 class Control(models.Model):
     _inherit = 'gt.boq.contract'
 
-    def _balances_now(self):
+    def _balances_now(self, linked=None):
         self.ensure_one()
         role(self.env, 'manager', 'billing')
         self.check_access('read')
@@ -50,7 +50,11 @@ class Control(models.Model):
                     or any('exception' in l.status for l in self.segment_ids))
         # Validate only moves owned by this already authorized contract. Managers
         # can see its commercial balances without general accounting access.
-        moves = self.env['account.move'].sudo().search([('boq_contract_id','=',self.id)])
+        moves = self.env['account.move'].sudo()
+        if linked is None:
+            moves = moves.search([('boq_contract_id','=',self.id)])
+        else:
+            moves = linked.get(self.id, moves)
         try:
             (moves | self.sudo().segment_ids.billing_ids.move_id)._check_boq()
             self.sudo().dedication_ids._validate_order()
@@ -168,6 +172,8 @@ class Control(models.Model):
             card('Recertification holds · lines',contracts.segment_ids.filtered('on_hold'))
             period(certs.filtered(lambda x:x.state=='approved'),'approved_at','Certificates','amount')
         if finance:
+            linked = self.env['account.move'].sudo().search([
+                ('boq_contract_id','in',contracts.ids)]).grouped(lambda move:move.boq_contract_id.id)
             allocations = related('billing.allocation')
             drafts = allocations.filtered(lambda a:a.state=='draft' and not a.source_id)
             if group('billing') and self.env['account.move'].has_access('read'):
@@ -177,15 +183,15 @@ class Control(models.Model):
                     [part[0].id for part in drafts.grouped('move_id').values()]))
             card('Credit decisions · allocations',allocations.filtered(lambda a:a.disposition in ('pending','review','dispute')),
                  amount='amount')
-            for a in allocations.filtered(lambda a:a.state=='posted'):
-                day = a.sudo().move_id.date
+            for move,parts in allocations.filtered(lambda a:a.state=='posted').grouped('move_id').items():
+                day = move.sudo().date
                 if start<=day<=end:
-                    months[day.strftime('%Y-%m')]['Credits' if a.source_id else 'Invoices'] += a.amount if single else 1
+                    months[day.strftime('%Y-%m')]['Credits' if parts.source_id else 'Invoices'] += sum(parts.mapped('amount')) if single else 1
         for index,c in enumerate(contracts):
             item = dict(id=c.id,ref=c.reference,project=c.project_id.name,customer=c.partner_id.name,
                         manager=c.manager_id.name,currency=c.currency_id.name,metrics=[])
             if finance:
-                values,bad = c._balances_now()
+                values,bad = c._balances_now(linked)
                 if bad:
                     problems |= c
                     flags[c.id].append('Reconciliation required')
@@ -194,7 +200,7 @@ class Control(models.Model):
                 if money:
                     totals.update(values)
                 if page*PAGE<=index<(page+1)*PAGE:
-                    item.update(metrics=c._indicators(values)[:15],pending=c.internal_count+c.awaiting_count)
+                    item.update(metrics=c._indicators(values)[:15],pending=c.internal_count+c.awaiting_count if commercial else None)
             if flags[c.id] and len(attention)<PAGE:
                 attention.append(dict(id=c.id,ref=c.reference,reason=' · '.join(flags[c.id])))
             if page*PAGE<=index<(page+1)*PAGE:
@@ -208,7 +214,7 @@ class Control(models.Model):
         overdue = self.env['mail.activity']
         for records in [contracts]+([sheets] if site else [])+([orders] if commercial else [])+([certs] if commercial or finance else []):
             overdue |= self.env['mail.activity'].search([('res_model','=',records._name),('res_id','in',records.ids),
-                ('user_id','=',self.env.uid),('summary','=like','BOQ %'),('date_deadline','<',fields.Date.context_today(self))])
+                ('user_id','=',self.env.uid),('automated','=',True),('summary','=like','BOQ %'),('date_deadline','<',fields.Date.context_today(self))])
         card('My overdue reviews',overdue,False)
         if drill:
             if drill not in actions:

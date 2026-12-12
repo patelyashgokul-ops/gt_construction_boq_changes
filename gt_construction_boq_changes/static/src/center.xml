@@ -33,7 +33,7 @@
       <p t-elif="!d.count" class="mt-4">No accessible contracts match these filters.</p>
       <t t-else="">
         <h2>Current balances · <t t-out="d.count"/> contracts <t t-out="d.currency"/></h2>
-        <p t-if="!d.currency">Select a currency for monetary totals. Activity shows counts, including allocation counts for accounting documents.</p>
+        <p t-if="!d.currency">Select a currency for monetary totals. Activity shows document counts.</p>
         <p t-if="d.warning" role="alert" class="alert alert-danger">Check billing integrity on <t t-out="d.warning"/> contracts. Available totals withheld.</p>
         <div class="boq-grid">
           <article t-foreach="d.metrics" t-as="m" t-key="m.label">
@@ -78,7 +78,7 @@
           <button class="btn btn-link" t-on-click="() => this.contract(row.id)" t-out="row.ref"/>
           <t t-out="row.project"/> · <t t-out="row.customer"/> · <t t-out="row.manager"/> · <t t-out="row.currency"/>
           <b t-out="row.reason"/>
-          <details t-if="row.metrics.length"><summary>Financial details · <t t-out="row.pending"/> pending variations</summary>
+          <details t-if="row.metrics.length"><summary>Financial details <t t-if="row.pending !== null">· <t t-out="row.pending"/> pending variations</t></summary>
             <div class="boq-grid"><div t-foreach="row.metrics" t-as="m" t-key="m.label"><t t-out="m.label"/> · <b t-out="m.value"/></div></div>
           </details>
         </article>

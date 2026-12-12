@@ -27,7 +27,7 @@
         <button name="action_submit" string="Submit" type="object" invisible="state != 'draft'" groups="gt_construction_boq_changes.group_surveyor" class="oe_highlight"/>
         <button name="action_internal" string="Approve Internally" type="object" invisible="state != 'submitted' or stale" groups="gt_construction_boq_changes.group_manager" confirm="Confirm review of the evidence, agreed rates and financial impact."/>
         <button name="action_send" string="Send for Client Approval" type="object" invisible="state != 'internal_approved' or stale" groups="gt_construction_boq_changes.group_manager" />
-        <button name="action_resend" string="Resend" type="object" invisible="state != 'awaiting_client' or stale" groups="gt_construction_boq_changes.group_manager" />
+        <button name="action_resend" context="{'review_version': proposal_version}" string="Resend" type="object" invisible="state != 'awaiting_client' or stale" groups="gt_construction_boq_changes.group_manager" />
         <button name="action_return" string="Return to Draft" type="object" invisible="state not in ('submitted','internal_approved','awaiting_client')" groups="gt_construction_boq_changes.group_manager" />
         <button name="action_reject" string="Reject" type="object" invisible="state != 'submitted'" groups="gt_construction_boq_changes.group_manager" />
         <button name="action_cancel" string="Cancel" type="object" invisible="state != 'draft'" groups="gt_construction_boq_changes.group_surveyor" />

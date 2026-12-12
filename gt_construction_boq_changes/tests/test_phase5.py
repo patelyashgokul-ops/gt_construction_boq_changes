@@ -157,3 +157,74 @@ class TestControl(test_phase3.VariationCase, HttpCase):
         self.assertIn('1,895,000',str(self.dashboard()['metrics']))
         self.assertEqual(self.c.held_amount,0)
         self.assertEqual(self.c.reserved_amount,0)
+
+    def test_client_print(self):
+        self.setup_contract()
+        v = self.send(self.draft())
+        link = f'/my/construction-variations/{v.id}/print/{v.proposal_version}'
+        self.authenticate(self.other.login,self.other.login)
+        self.assertEqual(self.url_open(link).status_code,404)
+        self.authenticate(self.client.login,self.client.login)
+        self.assertEqual(self.url_open(link+'2').status_code,404)
+        if os.getenv('GT097_RENDER')=='1':
+            response = self.url_open(link,timeout=180)
+            self.assertEqual(response.status_code,200)
+            self.assertTrue(response.content.startswith(b'%PDF'))
+            (Path(__file__).resolve().parents[1]/'.test'/'p5_client.pdf').write_bytes(response.content)
+        self.grant.action_revoke()
+        self.assertEqual(self.url_open(link).status_code,404)
+
+    def test_contract_views(self):
+        for user in self.users:
+            model = self.model('contract',user)
+            for typ in ('list','form','search'):
+                self.assertIn('arch',model.get_view(view_type=typ))
+        for model,view in [('variation','follow_list'),('reminder','rule_list'),('reminder','rule_form')]:
+            self.assertIn('arch',self.model(model,'admin').get_view(self.env.ref(P+view).id,view.split('_')[1]))
+        self.denied(lambda:self.model('reminder','manager').search([]))
+
+    def test_headless(self):
+        if not os.getenv('GT097_HEADLESS'):
+            self.skipTest('Enable GT097_HEADLESS for isolated Chromium tests.')
+        self.setup_contract()
+        self.browser_js('/odoo/action-%s'%self.env.ref(P+'center').id, """
+            const root = document.querySelector('.o_boq_center');
+            if (!root.innerText.includes('Available to invoice') || !root.querySelector('article details')) {
+                throw new Error('Missing current contract data');
+            }
+            if (root.scrollWidth > root.clientWidth + 2) throw new Error('Horizontal overflow');
+            console.log('test successful');
+        """, ready="document.querySelector('.o_boq_center article details')", login=self.users['manager'].login, timeout=180)
+
+
+from odoo import api, SUPERUSER_ID
+from odoo.tests import TransactionCase
+from . import test_measurement_concurrency
+
+
+@tagged('post_install','-at_install')
+class TestReviewLock(TransactionCase):
+    independent_cursor = test_measurement_concurrency.TestMeasurementConcurrency.independent_cursor
+
+    def test_review_lock(self):
+        uid,cid,_,mid,_ = test_measurement_concurrency.TestMeasurementConcurrency.fixture(self)
+        with self.independent_cursor() as a, self.independent_cursor() as b:
+            ea,eb = (api.Environment(cr,SUPERUSER_ID,{}) for cr in (a,b))
+            rule = ea['gt.boq.reminder'].create(dict(category='Measurement approval',days=0))
+            rid = rule.id
+            a.commit()
+            try:
+                ea['gt.boq.reminder']._cron_reviews()
+                eb['gt.boq.reminder']._cron_reviews()
+                self.assertFalse(eb['gt.boq.reminder'].browse(rid).result)
+                b.rollback()
+                a.commit()
+                eb.invalidate_all()
+                eb['gt.boq.reminder']._cron_reviews()
+                tasks = eb['gt.boq.measurement'].browse(mid).activity_ids
+                self.assertEqual(len(tasks.filtered(lambda t:'scheduled review' in str(t.note))),1)
+                b.rollback()
+            finally:
+                a.rollback()
+                ea['gt.boq.reminder'].browse(rid).unlink()
+                a.commit()
